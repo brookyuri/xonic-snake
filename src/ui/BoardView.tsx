@@ -3,6 +3,7 @@ import { tickAlpha } from '../game/match'
 import { createBoardRenderer, GraphicsLostError, type Theme } from '../render/createRenderer'
 import { Dom8bitRenderer } from '../render/dom8bit'
 import type { BoardRenderer, RenderEvent, RenderSnapshot } from '../render/types'
+import { nextHalfRate } from './drawBudget'
 import { GraphicsGuard } from './graphicsGuard'
 import { prefersReducedMotion } from './matchHooks'
 import type { MotionSample } from './motion'
@@ -38,9 +39,6 @@ interface Props {
   /** Оверлеи поверх поля (отсчёт, LEVEL CLEAR). */
   children?: ReactNode
 }
-
-/** frame() в среднем дороже — рисуем через кадр. */
-const SLOW_FRAME_MS = 6
 
 /** Сторона поля внутри рамки, CSS px. */
 function contentSize(el: HTMLElement): number {
@@ -98,20 +96,22 @@ export function BoardView({
       r.update(latest.current.snapshot, [])
       if (!animated) return
       // Бюджет на слабых устройствах (VISUAL_2026.md раздел 5 — тики важнее кадров): если
-      // frame() в среднем дороже SLOW_FRAME_MS, рисуем через кадр (~30 FPS).
+      // frame() в среднем дорогой, рисуем через кадр (~30 FPS, пороги — nextHalfRate).
       // Положение — по времени кадра time, тому же, по которому контроллер решает о тике.
       let avg = 0
+      let half = false
       let odd = false
       raf = requestAnimationFrame(function loop(time) {
         raf = requestAnimationFrame(loop)
         const started = performance.now()
         const t = latest.current.timing
         odd = !odd
-        if (avg > SLOW_FRAME_MS && odd) return
+        if (half && odd) return
         const alpha = t && !reduced ? tickAlpha(time, t.at, t.tickMs, t.running) : 1
         r.frame(alpha)
         const ms = performance.now() - started
         avg = avg === 0 ? ms : avg * 0.9 + ms * 0.1
+        half = nextHalfRate(half, avg)
         const { onFrame, tick } = latest.current
         // Без интерполяции (1986, reduced motion) равномерность не измеряется.
         if (onFrame) onFrame(ms, time, theme !== '1986' && !reduced ? { at: time, tick, alpha, running: t?.running ?? false } : undefined)
