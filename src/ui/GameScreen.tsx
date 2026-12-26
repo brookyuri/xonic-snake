@@ -373,7 +373,7 @@ function Match({ settings, onMenu, onRestart, onRendererFallback, onSlowRenderer
             reason={end.reason}
             onPlayAgain={() => onRestart(true)}
             onMenu={onMenu}
-            perfJson={perfSamples ? () => perfReport(summarizePerf(perfSamples, tickMs), settings, frames?.summary()) : undefined}
+            perfJson={perfSamples ? () => perfReport(summarizePerf(perfSamples, tickMs), settings, frames?.summary(), frames?.motion(tickMs)) : undefined}
           >
             <div className="t26-num flex gap-6 text-lg font-bold">
               <span className="text-[var(--c26-cyan)]">YOU {bluePercent}%</span>
@@ -391,7 +391,7 @@ function Match({ settings, onMenu, onRestart, onRendererFallback, onSlowRenderer
             onMenu={onMenu}
             perfJson={
               perfSamples
-                ? () => perfReport(summarizePerf(perfSamples, tickMs), settings, frames?.summary())
+                ? () => perfReport(summarizePerf(perfSamples, tickMs), settings, frames?.summary(), frames?.motion(tickMs))
                 : undefined
             }
           >

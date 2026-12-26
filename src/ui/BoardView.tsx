@@ -5,6 +5,7 @@ import { Dom8bitRenderer } from '../render/dom8bit'
 import type { BoardRenderer, RenderEvent, RenderSnapshot } from '../render/types'
 import { GraphicsGuard } from './graphicsGuard'
 import { prefersReducedMotion } from './matchHooks'
+import type { MotionSample } from './motion'
 
 /** Для плавного движения: когда начался последний тик, его длина и идёт ли игра. */
 export interface TickTiming {
@@ -27,8 +28,8 @@ interface Props {
   onFallback?: (error: unknown) => void
   /** WebGL-контекст поля потерян: экран ставит игру на паузу. */
   onGraphicsLost?: () => void
-  /** ?perf: сколько занял frame() рендерера на этом кадре. */
-  onFrame?: (ms: number, now: number) => void
+  /** ?perf: сколько занял frame() рендерера на этом кадре и какое положение нарисовано. */
+  onFrame?: (ms: number, now: number, motion?: MotionSample) => void
   className?: string
   style?: CSSProperties
   onPointerDown?: PointerEventHandler<HTMLDivElement>
@@ -104,7 +105,7 @@ export function BoardView({
       // 2) если frame() в среднем дороже SLOW_FRAME_MS, рисуем через кадр (~30 FPS).
       let avg = 0
       let odd = false
-      raf = requestAnimationFrame(function loop() {
+      raf = requestAnimationFrame(function loop(time) {
         raf = requestAnimationFrame(loop)
         const started = performance.now()
         const t = latest.current.timing
@@ -114,10 +115,13 @@ export function BoardView({
         if (t?.running && started >= due - FRAME_GUARD_MS && started < due + FRAME_GUARD_MS * 2) return
         odd = !odd
         if (avg > SLOW_FRAME_MS && odd) return
-        r.frame(t && !reduced ? tickAlpha(started, t.at, t.tickMs, t.running) : 1)
+        const alpha = t && !reduced ? tickAlpha(started, t.at, t.tickMs, t.running) : 1
+        r.frame(alpha)
         const ms = performance.now() - started
         avg = avg === 0 ? ms : avg * 0.9 + ms * 0.1
-        latest.current.onFrame?.(ms, started)
+        const { onFrame, tick } = latest.current
+        // Без интерполяции (1986, reduced motion) равномерность не измеряется.
+        if (onFrame) onFrame(ms, started, theme !== '1986' && !reduced ? { at: time, tick, alpha, running: t?.running ?? false } : undefined)
       })
     }
 

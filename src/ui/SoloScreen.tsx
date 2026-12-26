@@ -362,7 +362,7 @@ function SoloMatch({ settings, onMenu, onRestart, onRendererFallback, onSlowRend
             reason={soloEndReason(events)}
             onPlayAgain={() => onRestart(true)}
             onMenu={onMenu}
-            perfJson={perfSamples ? () => perfReport(summarizePerf(perfSamples, tickMs), settings, frames?.summary()) : undefined}
+            perfJson={perfSamples ? () => perfReport(summarizePerf(perfSamples, tickMs), settings, frames?.summary(), frames?.motion(tickMs)) : undefined}
           >
             <div className="t26-num text-xl font-bold text-[var(--c26-gold)]" data-testid="solo-score">
               SCORE {state.score}
@@ -385,7 +385,7 @@ function SoloMatch({ settings, onMenu, onRestart, onRendererFallback, onSlowRend
             reason={soloEndReason(events)}
             onPlayAgain={() => onRestart(true)}
             onMenu={onMenu}
-            perfJson={perfSamples ? () => perfReport(summarizePerf(perfSamples, tickMs), settings, frames?.summary()) : undefined}
+            perfJson={perfSamples ? () => perfReport(summarizePerf(perfSamples, tickMs), settings, frames?.summary(), frames?.motion(tickMs)) : undefined}
           >
             <div className="font-pixel text-xs text-ts-timer" data-testid="solo-score">
               SCORE {state.score}

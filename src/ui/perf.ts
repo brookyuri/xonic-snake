@@ -1,3 +1,5 @@
+import { summarizeMotion, type MotionSample, type MotionSummary } from './motion'
+
 /**
  * Диагностика производительности: включается только параметром ?perf в URL (работает
  * и в production-сборке — для замеров на телефонах тестеров). Без ?perf ничего не пишется.
@@ -31,6 +33,8 @@ declare global {
     __tsPerf?: TickSample[]
     /** ?perf: кадры [длительность frame() рендерера, мс; момент кадра]. */
     __tsFrames?: [number, number][]
+    /** ?perf: положение на каждом нарисованном кадре. */
+    __tsMotion?: MotionSample[]
     /** ?perf, тема 2026: живые рендереры Pixi, текстуры поля и текстуры в GPU. */
     __tsGpu?: () => { renderers: number; textures: number; glTextures: number }
   }
@@ -83,8 +87,10 @@ export interface FrameSummary {
 }
 
 export interface FrameRecorder {
-  record(ms: number, now: number): void
+  record(ms: number, now: number, motion?: MotionSample): void
   summary(): FrameSummary
+  /** Равномерность движения; null — не измерялась (1986, reduced motion). */
+  motion(tickMs: number): MotionSummary | null
 }
 
 /** Длина окна для «худших» FPS. */
@@ -121,12 +127,18 @@ export function summarizeFrames(samples: readonly (readonly [number, number])[],
 /** Кадры рендерера (?perf). Панель берёт сводку раз в тик — сортировка там дешевле, чем на кадре. */
 export function createFrameRecorder(): FrameRecorder {
   const samples: [number, number][] = []
-  if (perfEnabled) window.__tsFrames = samples
+  const moves: MotionSample[] = []
+  if (perfEnabled) {
+    window.__tsFrames = samples
+    window.__tsMotion = moves
+  }
   return {
-    record(ms, now) {
+    record(ms, now, motion) {
       samples.push([ms, now])
+      if (motion) moves.push(motion)
     },
     summary: () => summarizeFrames(samples),
+    motion: (tickMs) => summarizeMotion(moves, tickMs),
   }
 }
 
@@ -161,7 +173,8 @@ if (perfEnabled && typeof navigator !== 'undefined') detectDevice()
 export function perfReport(
   summary: PerfSummary,
   settings: { mode: string; speed: string; difficulty: string; theme?: string },
-  frames?: FrameSummary
+  frames?: FrameSummary,
+  motion?: MotionSummary | null
 ): string {
   return JSON.stringify(
     {
@@ -178,6 +191,7 @@ export function perfReport(
       ...(frames
         ? { fps: { avg: frames.fpsAvg, min5s: frames.fpsMin5s }, frameAvg: frames.frameAvg, frameP95: frames.frameP95, frameMax: frames.frameMax }
         : {}),
+      motion: motion ?? null,
     },
     null,
     2

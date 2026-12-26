@@ -90,5 +90,13 @@ describe('perfReport', () => {
     expect(json.frameAvg).toBe(frames.frameAvg)
     expect(json.frameP95).toBe(frames.frameP95)
     expect(json.device).toHaveProperty('model')
+    expect(json.motion).toBeNull()
+  })
+
+  it('has the motion summary of the recorded frames', () => {
+    const r = createFrameRecorder()
+    for (let i = 0; i < 40; i++) r.record(1, i * 18, { at: i * 18, tick: 1 + Math.floor(i / 10), alpha: (i % 10) / 10, running: true })
+    const json = JSON.parse(perfReport(summarizePerf([], 180), { mode: 'solo', speed: 'fast', difficulty: 'easy', theme: '2026' }, r.summary(), r.motion(180)))
+    expect(json.motion).toEqual({ unevenPerSec: 0, maxRatio: 1, longGapsPerSec: 0 })
   })
 })
