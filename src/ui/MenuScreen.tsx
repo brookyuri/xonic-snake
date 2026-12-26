@@ -1,9 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { exportStats, formatSoloStatsLine, formatStatsLine, loadAllSoloStats, loadStats } from './stats'
 import { copyText } from './clipboard'
 import { modeDifficulty, withModeDifficulty, type Difficulty, type Mode, type Settings } from './settings'
 import type { Speed } from '../game/config'
-import { preloadPixi, type Theme } from '../render/createRenderer'
 
 interface Props {
   settings: Settings
@@ -64,12 +63,6 @@ const DIFFICULTIES: { value: Difficulty; label: string }[] = [
   { value: 'normal', label: 'Normal' },
 ]
 
-// Временный переключатель темы поля (полный редизайн меню — следующая сессия).
-const THEME_OPTIONS: { value: Theme; label: string }[] = [
-  { value: '1986', label: '1986' },
-  { value: '2026', label: '2026' },
-]
-
 const SPEED_OPTIONS: { value: Speed; label: string }[] = [
   { value: 'slow', label: 'Slow' },
   { value: 'normal', label: 'Normal' },
@@ -80,11 +73,6 @@ export function MenuScreen({ settings, onSettingsChange, onPlay, onHowTo }: Prop
   const [stats] = useState(loadStats)
   const [soloStats] = useState(loadAllSoloStats)
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle')
-
-  // Тема 2026: чанк Pixi начинает грузиться уже в меню, к PLAY он обычно готов.
-  useEffect(() => {
-    if (settings.theme === '2026') preloadPixi().catch(() => {})
-  }, [settings.theme])
 
   return (
     <div className="screen">
@@ -122,13 +110,6 @@ export function MenuScreen({ settings, onSettingsChange, onPlay, onHowTo }: Prop
             value={settings.speed}
             options={SPEED_OPTIONS}
             onChange={(speed) => onSettingsChange({ ...settings, speed })}
-          />
-          <Segmented
-            label="Graphics"
-            value={settings.theme}
-            options={THEME_OPTIONS}
-            onChange={(theme) => onSettingsChange({ ...settings, theme })}
-            inline
           />
         </div>
 

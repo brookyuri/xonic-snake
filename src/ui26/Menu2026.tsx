@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import type { Speed } from '../game/config'
-import { preloadPixi, type Theme } from '../render/createRenderer'
+import { preloadPixi } from '../render/createRenderer'
 import type { Pt } from '../render/geometry'
+import type { EffectsLevel } from '../render/types'
 import { copyText } from '../ui/clipboard'
 import { modeDifficulty, withModeDifficulty, type Difficulty, type Mode, type Settings } from '../ui/settings'
 import { exportStats, loadAllSoloStats, loadStats } from '../ui/stats'
@@ -27,29 +28,29 @@ function IconButton({ label, onClick, children }: { label: string; onClick: () =
   )
 }
 
-/** Переключатель 1986 | 2026: рамка cyan → magenta, активный — подсветка градиентом α0.25. */
-export function ThemeSwitch({ value, onChange }: { value: Theme; onChange: (theme: Theme) => void }) {
+/** Переключатель EFFECTS FULL | LITE: рамка cyan → magenta, активный — подсветка градиентом α0.25. */
+function EffectsSwitch({ value, onChange }: { value: EffectsLevel; onChange: (level: EffectsLevel) => void }) {
   return (
     <div
       role="radiogroup"
-      aria-label="Graphics"
+      aria-label="Effects"
       className="cut flex h-12 p-[2px]"
       style={{ ['--cut' as string]: '8px', ['--edge' as string]: 'linear-gradient(90deg, var(--c26-cyan), var(--c26-magenta))' }}
     >
-      {(['1986', '2026'] as const).map((theme) => (
+      {(['full', 'lite'] as const).map((level) => (
         <button
-          key={theme}
+          key={level}
           type="button"
           role="radio"
-          aria-checked={value === theme}
-          onClick={() => onChange(theme)}
-          className="h-full min-w-[52px] px-2 text-sm font-semibold tracking-wider"
+          aria-checked={value === level}
+          onClick={() => onChange(level)}
+          className="h-full min-w-[52px] px-2 text-sm font-semibold uppercase tracking-wider"
           style={{
-            color: value === theme ? '#ffffff' : 'var(--c26-text-muted)',
-            background: value === theme ? 'linear-gradient(90deg, rgba(34,229,255,0.25), rgba(255,61,240,0.25))' : 'transparent',
+            color: value === level ? '#ffffff' : 'var(--c26-text-muted)',
+            background: value === level ? 'linear-gradient(90deg, rgba(34,229,255,0.25), rgba(255,61,240,0.25))' : 'transparent',
           }}
         >
-          {theme}
+          {level}
         </button>
       ))}
     </div>
@@ -146,10 +147,10 @@ export function Menu2026({ settings, onSettingsChange, onPlay, onHowTo }: Props)
   const set = (patch: Partial<Settings>) => onSettingsChange({ ...settings, ...patch })
   const speedIndex = SPEEDS.indexOf(settings.speed)
 
-  // Тема 2026: чанк Pixi начинает грузиться уже в меню, к PLAY он обычно готов.
+  // Чанк Pixi начинает грузиться уже в меню, к PLAY он обычно готов.
   useEffect(() => {
-    if (settings.theme === '2026') preloadPixi().catch(() => {})
-  }, [settings.theme])
+    preloadPixi().catch(() => {})
+  }, [])
 
   const exportButton = (
     <button
@@ -169,6 +170,7 @@ export function Menu2026({ settings, onSettingsChange, onPlay, onHowTo }: Props)
             <circle cx="12" cy="12" r="3.2" />
             <path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M5.5 18.5l1.8-1.8M16.7 7.3l1.8-1.8" />
           </IconButton>
+          <div className="flex-1" />
           <IconButton label="Stats" onClick={() => setSheet('stats')}>
             <path d="M5 20V11M12 20V5M19 20v-7" />
           </IconButton>
@@ -176,8 +178,6 @@ export function Menu2026({ settings, onSettingsChange, onPlay, onHowTo }: Props)
             <circle cx="12" cy="12" r="9" />
             <path d="M9.6 9.3a2.5 2.5 0 1 1 3.4 2.3c-.7.3-1 .8-1 1.5v.6M12 16.8v.2" />
           </IconButton>
-          <div className="flex-1" />
-          <ThemeSwitch value={settings.theme} onChange={(theme) => set({ theme })} />
         </div>
 
         <div className="text-center">
@@ -272,8 +272,8 @@ export function Menu2026({ settings, onSettingsChange, onPlay, onHowTo }: Props)
         {sheet === 'settings' && (
           <Sheet title="SETTINGS" onClose={() => setSheet(null)}>
             <div className="flex items-center justify-between">
-              <span className="t26-label">Graphics</span>
-              <ThemeSwitch value={settings.theme} onChange={(theme) => set({ theme })} />
+              <span className="t26-label">Effects</span>
+              <EffectsSwitch value={settings.effects} onChange={(effects) => set({ effects })} />
             </div>
             <p className="mt-3 text-sm text-[var(--c26-text-muted)]">Animations follow your system “reduce motion” setting.</p>
             {exportButton}

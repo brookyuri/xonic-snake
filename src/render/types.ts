@@ -52,12 +52,16 @@ export interface RenderSnapshot {
 
 export type RenderEvent = GameEvent | SoloEvent
 
+/** Уровень эффектов: lite — для слабых устройств (VISUAL_2026.md раздел 5). */
+export type EffectsLevel = 'full' | 'lite'
+
 export interface MountOptions {
   cols: number
   rows: number
   /** Сторона поля в CSS-пикселях. */
   sizePx: number
   reducedMotion: boolean
+  effects: EffectsLevel
 }
 
 /** VISUAL_2026.md раздел 1: общий интерфейс отрисовки поля. */

@@ -1,3 +1,4 @@
+import type { EffectsLevel } from '../render/types'
 import { summarizeMotion, type MotionSample, type MotionSummary } from './motion'
 
 /**
@@ -189,7 +190,9 @@ if (perfEnabled && typeof navigator !== 'undefined') detectDevice()
 /** JSON, который тестер копирует с экрана конца партии. */
 export function perfReport(
   summary: PerfSummary,
-  settings: { mode: string; speed: string; difficulty: string; theme?: string },
+  settings: { mode: string; speed: string; difficulty: string },
+  /** Выбранный в настройках и фактический уровень эффектов. */
+  effects: { selected: EffectsLevel; actual: EffectsLevel },
   frames?: FrameSummary,
   motion?: MotionSummary | null
 ): string {
@@ -202,7 +205,7 @@ export function perfReport(
       mode: settings.mode,
       speed: settings.speed,
       difficulty: settings.mode === 'duel' ? settings.difficulty : null,
-      theme: settings.theme ?? null,
+      effects,
       device,
       ...summary,
       ...(frames

@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { afterEach, beforeEach, describe, it, expect } from 'vitest'
 import { describeSoloTick, levelIntro, progressLabel, soloEndReason } from '../soloText'
 import { loadSettings, modeDifficulty, withModeDifficulty } from '../settings'
 import type { SoloEvent } from '../../engine/solo'
@@ -43,26 +43,46 @@ describe('settings: mode', () => {
     expect(loadSettings().mode).toBe('duel')
     data.set('ts_settings', JSON.stringify({ difficulty: 'normal', speed: 'fast', mode: 'solo' }))
     // Настройки до v0.3 — без soloDifficulty: такой игрок играл Solo на Normal, так и остаётся.
-    expect(loadSettings()).toEqual({ mode: 'solo', difficulty: 'normal', soloDifficulty: 'normal', speed: 'fast', theme: '2026' })
+    expect(loadSettings()).toEqual({ mode: 'solo', difficulty: 'normal', soloDifficulty: 'normal', speed: 'fast', effects: 'full' })
     data.set('ts_settings', JSON.stringify({ mode: 'arcade' }))
     expect(loadSettings().mode).toBe('duel')
     delete (globalThis as { localStorage?: unknown }).localStorage
   })
 })
 
-describe('settings: theme', () => {
-  it('defaults to 2026 (also for settings saved before themes existed); keeps 1986; drops junk', () => {
-    const data = new Map<string, string>()
-    const storage = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v) }
-    ;(globalThis as { localStorage?: unknown }).localStorage = storage
-    expect(loadSettings().theme).toBe('2026')
-    data.set('ts_settings', JSON.stringify({ mode: 'solo', difficulty: 'easy', speed: 'normal' }))
-    expect(loadSettings().theme).toBe('2026')
-    data.set('ts_settings', JSON.stringify({ mode: 'solo', theme: '1986' }))
-    expect(loadSettings().theme).toBe('1986')
-    data.set('ts_settings', JSON.stringify({ theme: 'neon' }))
-    expect(loadSettings().theme).toBe('2026')
+describe('settings: effects', () => {
+  const data = new Map<string, string>()
+  const stored = (value: object) => {
+    data.set('ts_settings', JSON.stringify(value))
+    return loadSettings()
+  }
+  beforeEach(() => {
+    data.clear()
+    ;(globalThis as { localStorage?: unknown }).localStorage = {
+      getItem: (k: string) => data.get(k) ?? null,
+      setItem: (k: string, v: string) => void data.set(k, v),
+    }
+  })
+  afterEach(() => {
     delete (globalThis as { localStorage?: unknown }).localStorage
+  })
+
+  it('defaults to full; keeps lite; drops junk', () => {
+    expect(loadSettings().effects).toBe('full')
+    expect(stored({ mode: 'solo', effects: 'lite' }).effects).toBe('lite')
+    expect(stored({ effects: 'ultra' }).effects).toBe('full')
+  })
+
+  it('settings saved with a theme: the theme is ignored, mode, difficulty and speed stay', () => {
+    for (const theme of ['1986', '2026']) {
+      expect(stored({ mode: 'solo', difficulty: 'normal', soloDifficulty: 'easy', speed: 'slow', theme })).toEqual({
+        mode: 'solo',
+        difficulty: 'normal',
+        soloDifficulty: 'easy',
+        speed: 'slow',
+        effects: 'full',
+      })
+    }
   })
 })
 

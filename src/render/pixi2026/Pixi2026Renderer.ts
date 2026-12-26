@@ -20,6 +20,10 @@ function landKind(territory: Owner, x: number, y: number, s: RenderSnapshot): La
   return s.variant === 'solo' && edge ? 3 : 1
 }
 
+/** Чёткость поля: не выше 2 (FULL) и 1.5 (LITE) пикселей на CSS px. */
+const MAX_RES = 2
+const LITE_MAX_RES = 1.5
+
 /** Сколько раз мигает клетка удара и период мигания (как в 1986). */
 /** Клетка столкновения 2026: неоновая рамка red, 3 пульса по 320 мс, затем статично. */
 const HIT_PULSES = 3
@@ -69,6 +73,7 @@ export class Pixi2026Renderer implements BoardRenderer {
   /** Последняя потеря жизни — удар шариком: вместо рамки клетки — ударная волна. */
   private ballHit = false
 
+  private lite = false
   private res = 1
   private size = 0
   private cols = 0
@@ -88,14 +93,18 @@ export class Pixi2026Renderer implements BoardRenderer {
   }
 
   async mount(el: HTMLElement, opts: MountOptions): Promise<void> {
-    this.res = Math.min(window.devicePixelRatio || 1, 2)
+    const lite = opts.effects === 'lite'
+    this.lite = lite
+    this.res = Math.min(window.devicePixelRatio || 1, lite ? LITE_MAX_RES : MAX_RES)
     this.size = opts.sizePx
     this.cols = opts.cols
     this.rows = opts.rows
     this.reducedMotion = opts.reducedMotion
     this.balls = new BallSprites(this.reducedMotion)
+    this.balls.lite = lite
     this.ballLayer.addChild(this.balls.container)
     this.effects = new Effects(this.reducedMotion)
+    this.effects.lite = lite
     this.effects.mountLabels(el)
     // Волна захвата — над землёй, под змеями; частицы и ударные волны — поверх всего.
     this.stage.addChildAt(this.effects.under, this.stage.getChildIndex(this.landSprite) + 1)
@@ -199,6 +208,7 @@ export class Pixi2026Renderer implements BoardRenderer {
       warm.addChild(snake.container)
     }
     const balls = new BallSprites(this.reducedMotion)
+    balls.lite = this.lite
     balls.setCell(cell, this.res)
     balls.update([{ pos: { x: cx, y: cy }, prev: { x: cx - 1, y: cy - 1 } }])
     balls.frame(0.5, 0)

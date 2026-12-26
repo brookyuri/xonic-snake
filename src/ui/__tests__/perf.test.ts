@@ -99,13 +99,14 @@ describe('createFrameRecorder: pause', () => {
 })
 
 describe('perfReport', () => {
-  it('has theme, fps avg/min over 5 s, frameAvg, frameP95 and device', () => {
+  it('has effects (selected and actual), fps avg/min over 5 s, frameAvg, frameP95 and device', () => {
     ;(globalThis as { navigator?: unknown }).navigator ??= { userAgent: 'test' }
     ;(globalThis as { screen?: unknown }).screen ??= { width: 375, height: 667 }
     ;(globalThis as { window?: unknown }).window ??= { devicePixelRatio: 2 }
     const frames = summarizeFrames(Array.from({ length: 400 }, (_, i) => [1 + (i % 10), i * 16.7] as [number, number]))
-    const json = JSON.parse(perfReport(summarizePerf([], 180), { mode: 'solo', speed: 'fast', difficulty: 'easy', theme: '2026' }, frames))
-    expect(json.theme).toBe('2026')
+    const json = JSON.parse(perfReport(summarizePerf([], 180), { mode: 'solo', speed: 'fast', difficulty: 'easy' }, { selected: 'full', actual: 'lite' }, frames))
+    expect(json.effects).toEqual({ selected: 'full', actual: 'lite' })
+    expect(json).not.toHaveProperty('theme')
     expect(json.fps).toEqual({ avg: frames.fpsAvg, min5s: frames.fpsMin5s })
     expect(json.frameAvg).toBe(frames.frameAvg)
     expect(json.frameP95).toBe(frames.frameP95)
@@ -116,7 +117,7 @@ describe('perfReport', () => {
   it('has the motion summary of the recorded frames', () => {
     const r = createFrameRecorder()
     for (let i = 0; i < 40; i++) r.record(1, i * 18, { at: i * 18, tick: 1 + Math.floor(i / 10), alpha: (i % 10) / 10, running: true })
-    const json = JSON.parse(perfReport(summarizePerf([], 180), { mode: 'solo', speed: 'fast', difficulty: 'easy', theme: '2026' }, r.summary(), r.motion(180)))
+    const json = JSON.parse(perfReport(summarizePerf([], 180), { mode: 'solo', speed: 'fast', difficulty: 'easy' }, { selected: 'full', actual: 'lite' }, r.summary(), r.motion(180)))
     expect(json.motion).toEqual({ unevenPerSec: 0, maxRatio: 1, longGapsPerSec: 0 })
   })
 })

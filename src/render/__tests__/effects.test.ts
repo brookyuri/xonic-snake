@@ -11,6 +11,36 @@ vi.mock('../pixi2026/textures', async (original) => ({
 
 const { Effects } = await import('../pixi2026/effects')
 
+describe('Effects: LITE', () => {
+  /** Живых частиц (непрозрачных спрайтов поверх поля) через мгновение после события. */
+  const particles = (lite: boolean, play: (fx: InstanceType<typeof Effects>) => void) => {
+    const fx = new Effects(false)
+    fx.lite = lite
+    fx.setCell(20, 1, blank(), 15)
+    play(fx)
+    fx.frame(1200)
+    return { over: fx.over.children.filter((s) => s.alpha > 0).length, wave: fx.under.children.filter((s) => s.alpha > 0).length }
+  }
+  const cells = Array.from({ length: 12 }, (_, i) => ({ x: i, y: 3 }))
+
+  it('a capture has half the particles and the same wave', () => {
+    const play = (fx: InstanceType<typeof Effects>) => fx.capture(cells, cells[0], 'P1', 1000)
+    const full = particles(false, play)
+    const lite = particles(true, play)
+    expect(full.over).toBe(15)
+    expect(lite.over).toBe(8)
+    expect(lite.wave).toBe(full.wave)
+    expect(full.wave).toBe(12)
+  })
+
+  it('a death has half the particles', () => {
+    const points = Array.from({ length: 40 }, (_, i) => ({ x: i * 10, y: 0 }))
+    const play = (fx: InstanceType<typeof Effects>) => fx.scatter(points, [0xffffff], 1000)
+    expect(particles(false, play).over).toBe(40)
+    expect(particles(true, play).over).toBe(20)
+  })
+})
+
 describe('Effects: смена размера поля', () => {
   for (const [when, at] of [
     ['after the capture wave has finished', 5000],

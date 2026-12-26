@@ -7,7 +7,8 @@ import { SoloMatchController } from '../game/soloMatch'
 import { SOLO_LEGEND, type Flash } from './Board'
 import { BoardView } from './BoardView'
 import { snapshotFromSolo } from '../render/adapters'
-import type { RenderSnapshot } from '../render/types'
+import type { Theme } from '../render/createRenderer'
+import type { EffectsLevel, RenderSnapshot } from '../render/types'
 import { DPad } from './DPad'
 import { CountdownOverlay, EventLine, PauseButton, PerfPanel } from './GameChrome'
 import { GameOverScreen } from './GameOverScreen'
@@ -31,6 +32,9 @@ const randomSeed = () => Math.floor(Math.random() * 2 ** 32)
 
 interface Props {
   settings: Settings
+  theme: Theme
+  /** Фактический уровень эффектов. */
+  effects: EffectsLevel
   onMenu: () => void
   /** Поле 2026 не поднялось — App переключает на 1986 и показывает тост. */
   onRendererFallback: (error: unknown) => void
@@ -39,20 +43,20 @@ interface Props {
 }
 
 /** Экран Solo. Каждая партия — отдельный SoloMatch с новым key: рестарт сбрасывает всё. */
-export function SoloScreen({ settings, onMenu, onRendererFallback, onSlowRenderer }: Props) {
+export function SoloScreen({ settings, theme, effects, onMenu, onRendererFallback, onSlowRenderer }: Props) {
   const [matchId, setMatchId] = useState(0)
   const restart = useCallback((afterFinishedGame: boolean) => {
     if (afterFinishedGame) markLastGameRematch()
     setMatchId((id) => id + 1)
   }, [])
-  return <SoloMatch key={matchId} settings={settings} onMenu={onMenu} onRestart={restart} onRendererFallback={onRendererFallback} onSlowRenderer={onSlowRenderer} />
+  return <SoloMatch key={matchId} settings={settings} theme={theme} effects={effects} onMenu={onMenu} onRestart={restart} onRendererFallback={onRendererFallback} onSlowRenderer={onSlowRenderer} />
 }
 
 interface MatchProps extends Props {
   onRestart: (afterFinishedGame: boolean) => void
 }
 
-function SoloMatch({ settings, onMenu, onRestart, onRendererFallback, onSlowRenderer }: MatchProps) {
+function SoloMatch({ settings, theme, effects, onMenu, onRestart, onRendererFallback, onSlowRenderer }: MatchProps) {
   const tickMs = SPEEDS[settings.speed]
   const [controller] = useState(
     () => new SoloMatchController({ tickMs, seed: randomSeed(), difficulty: settings.soloDifficulty })
@@ -86,7 +90,7 @@ function SoloMatch({ settings, onMenu, onRestart, onRendererFallback, onSlowRend
   useAutoPause(controller)
   useMatchKeys(controller, skipHold)
   const swipe = useSwipe(controller)
-  const { layout, headerRef } = useGameLayout(settings.theme, SOLO_BOARD_SIZE)
+  const { layout, headerRef } = useGameLayout(theme, SOLO_BOARD_SIZE)
 
   const match = useRef({ startedAt: new Date().toISOString(), captures: 0, recorded: false })
   const [best, setBest] = useState<{ previousBest: number; newBest: boolean } | null>(null)
@@ -159,7 +163,7 @@ function SoloMatch({ settings, onMenu, onRestart, onRendererFallback, onSlowRend
     if (ticks === 0) return
     const counted = lateTicks.tick(snap.lastTickAt)
     if (phase !== 'RUNNING') lateTicks.pause()
-    if (settings.theme === '2026' && lateTicks.shouldOffer()) onSlowRenderer()
+    if (theme === '2026' && lateTicks.shouldOffer()) onSlowRenderer()
     perfSamples?.push({
       tick: ticks,
       at: snap.lastTickAt,
@@ -252,7 +256,7 @@ function SoloMatch({ settings, onMenu, onRestart, onRendererFallback, onSlowRend
   const levelBonus = events.find((e) => e.type === 'LEVEL_COMPLETE')
 
   // Тема 2026: свои HUD, строка событий и управление (VISUAL_2026.md раздел 4); 1986 — как было.
-  const t26 = settings.theme === '2026'
+  const t26 = theme === '2026'
 
   return (
     <div className={t26 ? 't26-screen' : 'screen'}>
@@ -283,10 +287,11 @@ function SoloMatch({ settings, onMenu, onRestart, onRendererFallback, onSlowRend
         <div
           // 2026: рамка шире сетки на отступ (скос вне сетки) — слот заходит в поля экрана,
           // чтобы сетка осталась ≥ 343 px на 375×667.
-          className={`board-slot flex min-h-0 flex-1 items-center justify-center py-1 ${settings.theme === '2026' ? 'board-slot-2026' : ''}`}
+          className={`board-slot flex min-h-0 flex-1 items-center justify-center py-1 ${theme === '2026' ? 'board-slot-2026' : ''}`}
         >
           <BoardView
-            theme={settings.theme}
+            theme={theme}
+            effects={effects}
             snapshot={boardSnapshot}
             events={events}
             tick={ticks}
@@ -362,7 +367,7 @@ function SoloMatch({ settings, onMenu, onRestart, onRendererFallback, onSlowRend
             reason={soloEndReason(events)}
             onPlayAgain={() => onRestart(true)}
             onMenu={onMenu}
-            perfJson={perfSamples ? () => perfReport(summarizePerf(perfSamples, tickMs), settings, frames?.summary(), frames?.motion(tickMs)) : undefined}
+            perfJson={perfSamples ? () => perfReport(summarizePerf(perfSamples, tickMs), settings, { selected: settings.effects, actual: effects }, frames?.summary(), frames?.motion(tickMs)) : undefined}
           >
             <div className="t26-num text-xl font-bold text-[var(--c26-gold)]" data-testid="solo-score">
               SCORE {state.score}
@@ -385,7 +390,7 @@ function SoloMatch({ settings, onMenu, onRestart, onRendererFallback, onSlowRend
             reason={soloEndReason(events)}
             onPlayAgain={() => onRestart(true)}
             onMenu={onMenu}
-            perfJson={perfSamples ? () => perfReport(summarizePerf(perfSamples, tickMs), settings, frames?.summary(), frames?.motion(tickMs)) : undefined}
+            perfJson={perfSamples ? () => perfReport(summarizePerf(perfSamples, tickMs), settings, { selected: settings.effects, actual: effects }, frames?.summary(), frames?.motion(tickMs)) : undefined}
           >
             <div className="font-pixel text-xs text-ts-timer" data-testid="solo-score">
               SCORE {state.score}

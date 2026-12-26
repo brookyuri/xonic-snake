@@ -11,7 +11,8 @@ import { MatchController } from '../game/match'
 import { DUEL_LEGEND, type Flash } from './Board'
 import { BoardView } from './BoardView'
 import { snapshotFromDuel } from '../render/adapters'
-import type { RenderSnapshot } from '../render/types'
+import type { Theme } from '../render/createRenderer'
+import type { EffectsLevel, RenderSnapshot } from '../render/types'
 import { DPad } from './DPad'
 import { CountdownOverlay, EventLine, PauseButton, PerfPanel } from './GameChrome'
 import { GameOverScreen } from './GameOverScreen'
@@ -47,6 +48,9 @@ function territoryPercent(state: GameState, player: PlayerId): number {
 
 interface Props {
   settings: Settings
+  theme: Theme
+  /** Фактический уровень эффектов. */
+  effects: EffectsLevel
   onMenu: () => void
   /** Поле 2026 не поднялось — App переключает на 1986 и показывает тост. */
   onRendererFallback: (error: unknown) => void
@@ -55,20 +59,20 @@ interface Props {
 }
 
 /** Экран игры. Каждый матч — отдельный Match с новым key: рестарт сбрасывает всё. */
-export function GameScreen({ settings, onMenu, onRendererFallback, onSlowRenderer }: Props) {
+export function GameScreen({ settings, theme, effects, onMenu, onRendererFallback, onSlowRenderer }: Props) {
   const [matchId, setMatchId] = useState(0)
   const restart = useCallback((afterFinishedGame: boolean) => {
     if (afterFinishedGame) markLastGameRematch()
     setMatchId((id) => id + 1)
   }, [])
-  return <Match key={matchId} settings={settings} onMenu={onMenu} onRestart={restart} onRendererFallback={onRendererFallback} onSlowRenderer={onSlowRenderer} />
+  return <Match key={matchId} settings={settings} theme={theme} effects={effects} onMenu={onMenu} onRestart={restart} onRendererFallback={onRendererFallback} onSlowRenderer={onSlowRenderer} />
 }
 
 interface MatchProps extends Props {
   onRestart: (afterFinishedGame: boolean) => void
 }
 
-function Match({ settings, onMenu, onRestart, onRendererFallback, onSlowRenderer }: MatchProps) {
+function Match({ settings, theme, effects, onMenu, onRestart, onRendererFallback, onSlowRenderer }: MatchProps) {
   const tickMs = SPEEDS[settings.speed]
   const [controller] = useState(
     () =>
@@ -170,7 +174,7 @@ function Match({ settings, onMenu, onRestart, onRendererFallback, onSlowRenderer
     if (ticks === 0) return
     const counted = lateTicks.tick(snap.lastTickAt)
     if (phase !== 'RUNNING') lateTicks.pause()
-    if (settings.theme === '2026' && lateTicks.shouldOffer()) onSlowRenderer()
+    if (theme === '2026' && lateTicks.shouldOffer()) onSlowRenderer()
     perfSamples?.push({
       tick: ticks,
       at: snap.lastTickAt,
@@ -268,9 +272,9 @@ function Match({ settings, onMenu, onRestart, onRendererFallback, onSlowRenderer
   const canSteer = phase === 'RUNNING' || phase === 'COUNTDOWN'
 
   const swipe = useSwipe(controller)
-  const { layout, headerRef } = useGameLayout(settings.theme, BOARD_SIZE)
+  const { layout, headerRef } = useGameLayout(theme, BOARD_SIZE)
   // Тема 2026: свои HUD, строка событий и управление (VISUAL_2026.md раздел 4); 1986 — как было.
-  const t26 = settings.theme === '2026'
+  const t26 = theme === '2026'
 
   return (
     <div className={t26 ? 't26-screen t26-duel' : 'screen'}>
@@ -307,10 +311,11 @@ function Match({ settings, onMenu, onRestart, onRendererFallback, onSlowRenderer
         <div
           // 2026: рамка шире сетки на отступ (скос вне сетки) — слот заходит в поля экрана,
           // чтобы сетка осталась ≥ 343 px на 375×667.
-          className={`board-slot flex min-h-0 flex-1 items-center justify-center py-1 ${settings.theme === '2026' ? 'board-slot-2026' : ''}`}
+          className={`board-slot flex min-h-0 flex-1 items-center justify-center py-1 ${theme === '2026' ? 'board-slot-2026' : ''}`}
         >
           <BoardView
-            theme={settings.theme}
+            theme={theme}
+            effects={effects}
             snapshot={boardSnapshot}
             events={events}
             tick={ticks}
@@ -373,7 +378,7 @@ function Match({ settings, onMenu, onRestart, onRendererFallback, onSlowRenderer
             reason={end.reason}
             onPlayAgain={() => onRestart(true)}
             onMenu={onMenu}
-            perfJson={perfSamples ? () => perfReport(summarizePerf(perfSamples, tickMs), settings, frames?.summary(), frames?.motion(tickMs)) : undefined}
+            perfJson={perfSamples ? () => perfReport(summarizePerf(perfSamples, tickMs), settings, { selected: settings.effects, actual: effects }, frames?.summary(), frames?.motion(tickMs)) : undefined}
           >
             <div className="t26-num flex gap-6 text-lg font-bold">
               <span className="text-[var(--c26-cyan)]">YOU {bluePercent}%</span>
@@ -391,7 +396,7 @@ function Match({ settings, onMenu, onRestart, onRendererFallback, onSlowRenderer
             onMenu={onMenu}
             perfJson={
               perfSamples
-                ? () => perfReport(summarizePerf(perfSamples, tickMs), settings, frames?.summary(), frames?.motion(tickMs))
+                ? () => perfReport(summarizePerf(perfSamples, tickMs), settings, { selected: settings.effects, actual: effects }, frames?.summary(), frames?.motion(tickMs))
                 : undefined
             }
           >

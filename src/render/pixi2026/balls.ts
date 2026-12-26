@@ -30,6 +30,8 @@ export class BallSprites {
   private sphereTexture: Texture | null = null
   private glowTexture: Texture | null = null
   private cell = 0
+  /** LITE: без вращающегося ореола. */
+  lite = false
 
   constructor(private readonly reducedMotion: boolean) {}
 
@@ -48,6 +50,7 @@ export class BallSprites {
     item.sphere.texture = this.sphereTexture!
     const radius = this.cell / 2 + 4 * (this.cell / 24)
     const g = item.halo.clear()
+    if (this.lite) return
     const step = (Math.PI * 2) / HALO_DASHES
     for (let i = 0; i < HALO_DASHES; i++) {
       const a = i * step

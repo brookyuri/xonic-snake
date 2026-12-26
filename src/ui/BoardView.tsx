@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState, type CSSProperties, type PointerEven
 import { tickAlpha } from '../game/match'
 import { createBoardRenderer, GraphicsLostError, type Theme } from '../render/createRenderer'
 import { Dom8bitRenderer } from '../render/dom8bit'
-import type { BoardRenderer, RenderEvent, RenderSnapshot } from '../render/types'
+import type { BoardRenderer, EffectsLevel, RenderEvent, RenderSnapshot } from '../render/types'
 import { nextHalfRate, PauseGate } from './drawBudget'
 import { GraphicsGuard } from './graphicsGuard'
 import { prefersReducedMotion } from './matchHooks'
@@ -19,6 +19,7 @@ export interface TickTiming {
 
 interface Props {
   theme: Theme
+  effects?: EffectsLevel
   snapshot: RenderSnapshot
   /** События последнего тика: рендерер получает их один раз — когда сменился tick. */
   events?: readonly RenderEvent[]
@@ -56,6 +57,7 @@ function contentSize(el: HTMLElement): number {
  */
 export function BoardView({
   theme,
+  effects = 'full',
   snapshot,
   events = [],
   tick = 0,
@@ -74,8 +76,8 @@ export function BoardView({
   const renderer = useRef<BoardRenderer | null>(null)
   const lastTick = useRef(tick)
   const [gate] = useState(() => new PauseGate())
-  const latest = useRef({ snapshot, tick, timing, onFallback, onGraphicsLost, onFrame })
-  latest.current = { snapshot, tick, timing, onFallback, onGraphicsLost, onFrame }
+  const latest = useRef({ effects, snapshot, tick, timing, onFallback, onGraphicsLost, onFrame })
+  latest.current = { effects, snapshot, tick, timing, onFallback, onGraphicsLost, onFrame }
   // Поле 2026 пересоздаётся после потери WebGL-контекста — поверх него «Restoring graphics…».
   const [restoring, setRestoring] = useState(false)
   const { cols, rows } = snapshot
@@ -83,7 +85,7 @@ export function BoardView({
   useLayoutEffect(() => {
     const el = hostRef.current!
     const reduced = prefersReducedMotion()
-    const opts = { cols, rows, sizePx: contentSize(el), reducedMotion: reduced }
+    const opts = { cols, rows, sizePx: contentSize(el), reducedMotion: reduced, effects }
     // 1986 движется дискретно — кадры ей не нужны (кроме замеров ?perf).
     const animated = theme !== '1986' || latest.current.onFrame !== undefined
     let disposed = false
@@ -145,7 +147,7 @@ export function BoardView({
         return false
       }
       try {
-        await r.mount(el, { ...opts, sizePx: contentSize(el) })
+        await r.mount(el, { ...opts, sizePx: contentSize(el), effects: latest.current.effects })
       } catch (error) {
         r.destroy()
         throw error

@@ -62,6 +62,8 @@ export class Effects {
   readonly under = new Container()
   /** Поверх всего: частицы, ударные волны. */
   readonly over = new Container()
+  /** LITE: частиц вдвое меньше; волна и «+N» — те же (они помогают понимать игру). */
+  lite = false
   private cell = 0
   private cols = 0
   private px = 1
@@ -147,7 +149,8 @@ export class Effects {
       this.wave.push({ sprite, cover: this.cover(c), flash: this.flash![owner], start: now + delays[i] })
     })
     const o = cellCenter(origin, this.cell)
-    const count = 12 + Math.min(8, Math.floor(cells.length / 4))
+    const full = 12 + Math.min(8, Math.floor(cells.length / 4))
+    const count = this.lite ? Math.ceil(full / 2) : full
     const rand = rng(this.seed++)
     for (let i = 0; i < count; i++) {
       // Вверх и в стороны: угол от −160° до −20°, 20–70 px (в px спецификации).
@@ -204,7 +207,7 @@ export class Effects {
   scatter(points: readonly Pt[], colors: readonly number[], now: number): void {
     if (this.reducedMotion || points.length === 0) return
     const rand = rng(this.seed++)
-    const step = Math.max(1, Math.ceil(points.length / PARTICLE_POOL))
+    const step = Math.max(1, Math.ceil(points.length / PARTICLE_POOL)) * (this.lite ? 2 : 1)
     for (let i = 0; i < points.length; i += step) {
       const angle = rand() * Math.PI * 2
       const dist = (10 + rand() * 25) * this.px

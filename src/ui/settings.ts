@@ -1,5 +1,5 @@
 import { SPEEDS, type Speed } from '../game/config'
-import type { Theme } from '../render/createRenderer'
+import type { EffectsLevel } from '../render/types'
 import { readJSON, writeJSON } from './storage'
 
 export const SETTINGS_KEY = 'ts_settings'
@@ -16,12 +16,12 @@ export interface Settings {
   /** Сложность Solo (SOLO_RULES v0.3, раздел 13) — запоминается отдельно от Duel. */
   soloDifficulty: Difficulty
   speed: Speed
-  /** Вид поля: 2026 (PixiJS) по умолчанию, 1986 — классический 8-bit. */
-  theme: Theme
+  /** Выбранный уровень эффектов; фактический может быть ниже (AutoEffects). */
+  effects: EffectsLevel
 }
 
 /** Новый игрок: Easy в обоих режимах (раздел 13). */
-export const DEFAULT_SETTINGS: Settings = { mode: 'duel', difficulty: 'easy', soloDifficulty: 'easy', speed: 'normal', theme: '2026' }
+export const DEFAULT_SETTINGS: Settings = { mode: 'duel', difficulty: 'easy', soloDifficulty: 'easy', speed: 'normal', effects: 'full' }
 
 const isDifficulty = (v: unknown): v is Difficulty => v === 'easy' || v === 'normal'
 
@@ -34,8 +34,8 @@ export function loadSettings(): Settings {
   const soloDifficulty: Difficulty = isDifficulty(raw?.soloDifficulty) ? raw.soloDifficulty : raw ? 'normal' : DEFAULT_SETTINGS.soloDifficulty
   const speed: Speed = raw?.speed && raw.speed in SPEEDS ? raw.speed : DEFAULT_SETTINGS.speed
   const mode: Mode = raw?.mode === 'duel' || raw?.mode === 'solo' ? raw.mode : DEFAULT_SETTINGS.mode
-  const theme: Theme = raw?.theme === '1986' || raw?.theme === '2026' ? raw.theme : DEFAULT_SETTINGS.theme
-  return { mode, difficulty, soloDifficulty, speed, theme }
+  const effects: EffectsLevel = raw?.effects === 'lite' || raw?.effects === 'full' ? raw.effects : DEFAULT_SETTINGS.effects
+  return { mode, difficulty, soloDifficulty, speed, effects }
 }
 
 /** Сложность выбранного режима. */
