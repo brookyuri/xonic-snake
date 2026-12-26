@@ -15,7 +15,8 @@ import { GameOverScreen } from './GameOverScreen'
 import { PauseScreen } from './PauseScreen'
 import { EventLine2026, SoloHud2026 } from '../ui26/Hud2026'
 import { Controls2026 } from '../ui26/Controls2026'
-import { Countdown2026, GameOver2026, LevelClear2026, Pause2026 } from '../ui26/Overlays2026'
+import { Countdown2026, GameOver2026, GraphicsStopped2026, LevelClear2026, Pause2026 } from '../ui26/Overlays2026'
+import { useGraphics } from './useGraphics'
 import { MESSAGE_HOLD_MS, MessageFeed } from './messageFeed'
 import { prefersReducedMotion, useAutoPause, useFrameLoop, useMatchKeys, useSwipe } from './matchHooks'
 import { createFrameRecorder, createPerfRecorder, perfEnabled, perfReport, summarizePerf } from './perf'
@@ -32,31 +33,29 @@ const randomSeed = () => Math.floor(Math.random() * 2 ** 32)
 
 interface Props {
   settings: Settings
-  theme: Theme
   /** Фактический уровень эффектов. */
   effects: EffectsLevel
   onMenu: () => void
-  /** Поле 2026 не поднялось — App переключает на 1986 и показывает тост. */
-  onRendererFallback: (error: unknown) => void
   /** Тики опаздывают — App снижает эффекты. */
   onLateTicks: () => void
 }
 
 /** Экран Solo. Каждая партия — отдельный SoloMatch с новым key: рестарт сбрасывает всё. */
-export function SoloScreen({ settings, theme, effects, onMenu, onRendererFallback, onLateTicks }: Props) {
+export function SoloScreen({ settings, effects, onMenu, onLateTicks }: Props) {
   const [matchId, setMatchId] = useState(0)
   const restart = useCallback((afterFinishedGame: boolean) => {
     if (afterFinishedGame) markLastGameRematch()
     setMatchId((id) => id + 1)
   }, [])
-  return <SoloMatch key={matchId} settings={settings} theme={theme} effects={effects} onMenu={onMenu} onRestart={restart} onRendererFallback={onRendererFallback} onLateTicks={onLateTicks} />
+  return <SoloMatch key={matchId} settings={settings} effects={effects} onMenu={onMenu} onRestart={restart} onLateTicks={onLateTicks} />
 }
 
 interface MatchProps extends Props {
   onRestart: (afterFinishedGame: boolean) => void
 }
 
-function SoloMatch({ settings, theme, effects, onMenu, onRestart, onRendererFallback, onLateTicks }: MatchProps) {
+function SoloMatch({ settings, effects, onMenu, onRestart, onLateTicks }: MatchProps) {
+  const theme = '2026' as Theme
   const tickMs = SPEEDS[settings.speed]
   const [controller] = useState(
     () => new SoloMatchController({ tickMs, seed: randomSeed(), difficulty: settings.soloDifficulty })
@@ -88,7 +87,8 @@ function SoloMatch({ settings, theme, effects, onMenu, onRestart, onRendererFall
   const skipHold = useCallback(() => controller.skipHold(), [controller])
   useFrameLoop(controller)
   useAutoPause(controller)
-  useMatchKeys(controller, skipHold)
+  const graphics = useGraphics(controller)
+  useMatchKeys(graphics.controls, skipHold)
   const swipe = useSwipe(controller)
   const { layout, headerRef } = useGameLayout(theme, SOLO_BOARD_SIZE)
 
@@ -296,8 +296,8 @@ function SoloMatch({ settings, theme, effects, onMenu, onRestart, onRendererFall
             events={events}
             tick={ticks}
             timing={{ at: snap.tickAnchorAt, tickMs, running: phase === 'RUNNING', paused: phase === 'PAUSED' }}
-            onFallback={onRendererFallback}
-            onGraphicsLost={() => controller.pause()}
+            onGraphics={graphics.onGraphics}
+            restarts={graphics.restarts}
             onFrame={frames?.record}
             className="board-fit"
             // Поле — по раскладке экрана (gameLayout); 100cqw / 100cqh — страховка до замера.
@@ -331,10 +331,21 @@ function SoloMatch({ settings, theme, effects, onMenu, onRestart, onRendererFall
         </div>
         )}
 
-        {phase === 'PAUSED' && t26 && (
+        {phase === 'PAUSED' && graphics.stopped && (
+          <GraphicsStopped2026
+            restarting={graphics.restarting}
+            onRestart={graphics.restart}
+            onMenu={() => {
+              abandon()
+              onMenu()
+            }}
+          />
+        )}
+
+        {phase === 'PAUSED' && !graphics.stopped && t26 && (
           <Pause2026
             mode="solo"
-            onResume={() => controller.resume()}
+            onResume={graphics.controls.resume}
             onRestart={() => {
               abandon()
               onRestart(false)
@@ -349,7 +360,7 @@ function SoloMatch({ settings, theme, effects, onMenu, onRestart, onRendererFall
         {phase === 'PAUSED' && !t26 && (
           <PauseScreen
             legend={SOLO_LEGEND}
-            onResume={() => controller.resume()}
+            onResume={graphics.controls.resume}
             onRestart={() => {
               abandon()
               onRestart(false)

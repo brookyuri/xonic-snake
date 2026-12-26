@@ -19,7 +19,8 @@ import { GameOverScreen } from './GameOverScreen'
 import { PauseScreen } from './PauseScreen'
 import { DuelHud2026, EventLine2026 } from '../ui26/Hud2026'
 import { Controls2026 } from '../ui26/Controls2026'
-import { Countdown2026, GameOver2026, Pause2026 } from '../ui26/Overlays2026'
+import { Countdown2026, GameOver2026, GraphicsStopped2026, Pause2026 } from '../ui26/Overlays2026'
+import { useGraphics } from './useGraphics'
 import { describeEnd } from './endText'
 import { HeldFlag, MESSAGE_HOLD_MS, MessageFeed } from './messageFeed'
 import { describeRound, eventLines } from './roundText'
@@ -48,31 +49,29 @@ function territoryPercent(state: GameState, player: PlayerId): number {
 
 interface Props {
   settings: Settings
-  theme: Theme
   /** Фактический уровень эффектов. */
   effects: EffectsLevel
   onMenu: () => void
-  /** Поле 2026 не поднялось — App переключает на 1986 и показывает тост. */
-  onRendererFallback: (error: unknown) => void
   /** Тики опаздывают — App снижает эффекты. */
   onLateTicks: () => void
 }
 
 /** Экран игры. Каждый матч — отдельный Match с новым key: рестарт сбрасывает всё. */
-export function GameScreen({ settings, theme, effects, onMenu, onRendererFallback, onLateTicks }: Props) {
+export function GameScreen({ settings, effects, onMenu, onLateTicks }: Props) {
   const [matchId, setMatchId] = useState(0)
   const restart = useCallback((afterFinishedGame: boolean) => {
     if (afterFinishedGame) markLastGameRematch()
     setMatchId((id) => id + 1)
   }, [])
-  return <Match key={matchId} settings={settings} theme={theme} effects={effects} onMenu={onMenu} onRestart={restart} onRendererFallback={onRendererFallback} onLateTicks={onLateTicks} />
+  return <Match key={matchId} settings={settings} effects={effects} onMenu={onMenu} onRestart={restart} onLateTicks={onLateTicks} />
 }
 
 interface MatchProps extends Props {
   onRestart: (afterFinishedGame: boolean) => void
 }
 
-function Match({ settings, theme, effects, onMenu, onRestart, onRendererFallback, onLateTicks }: MatchProps) {
+function Match({ settings, effects, onMenu, onRestart, onLateTicks }: MatchProps) {
+  const theme = '2026' as Theme
   const tickMs = SPEEDS[settings.speed]
   const [controller] = useState(
     () =>
@@ -101,13 +100,14 @@ function Match({ settings, theme, effects, onMenu, onRestart, onRendererFallback
 
   useFrameLoop(controller)
   useAutoPause(controller)
+  const graphics = useGraphics(controller)
 
   // Только dev-сборка: контроллер для автоматических проверок в браузере (как в Solo).
   useEffect(() => {
     if (!import.meta.env.DEV) return
     ;(window as { __tsMatch?: unknown }).__tsMatch = controller
   }, [controller])
-  useMatchKeys(controller)
+  useMatchKeys(graphics.controls)
 
   /**
    * Брошенная партия (RESTART / MENU с паузы, уход со страницы): пишется в ts_games
@@ -320,9 +320,8 @@ function Match({ settings, theme, effects, onMenu, onRestart, onRendererFallback
             events={events}
             tick={ticks}
             timing={{ at: snap.tickAnchorAt, tickMs, running: phase === 'RUNNING', paused: phase === 'PAUSED' }}
-            onFallback={onRendererFallback}
-            // Поле восстанавливается после потери WebGL-контекста — бот не должен играть вслепую.
-            onGraphicsLost={() => controller.pause()}
+            onGraphics={graphics.onGraphics}
+            restarts={graphics.restarts}
             onFrame={frames?.record}
             className="board-fit"
             // Поле — по раскладке экрана (gameLayout); 100cqw / 100cqh — страховка до замера.
@@ -341,10 +340,21 @@ function Match({ settings, theme, effects, onMenu, onRestart, onRendererFallback
         </div>
         )}
 
-        {phase === 'PAUSED' && t26 && (
+        {phase === 'PAUSED' && graphics.stopped && (
+          <GraphicsStopped2026
+            restarting={graphics.restarting}
+            onRestart={graphics.restart}
+            onMenu={() => {
+              abandon()
+              onMenu()
+            }}
+          />
+        )}
+
+        {phase === 'PAUSED' && !graphics.stopped && t26 && (
           <Pause2026
             mode="duel"
-            onResume={() => controller.resume()}
+            onResume={graphics.controls.resume}
             onRestart={() => {
               abandon()
               onRestart(false)
@@ -359,7 +369,7 @@ function Match({ settings, theme, effects, onMenu, onRestart, onRendererFallback
         {phase === 'PAUSED' && !t26 && (
           <PauseScreen
             legend={DUEL_LEGEND}
-            onResume={() => controller.resume()}
+            onResume={graphics.controls.resume}
             onRestart={() => {
               abandon()
               onRestart(false)

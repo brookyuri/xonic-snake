@@ -60,11 +60,12 @@ export function Legend2026({ mode }: { mode: Mode }) {
   )
 }
 
-function PanelButton({ onClick, children, primary = false, autoFocus = false }: { onClick: () => void; children: ReactNode; primary?: boolean; autoFocus?: boolean }) {
+function PanelButton({ onClick, children, primary = false, autoFocus = false, disabled = false }: { onClick: () => void; children: ReactNode; primary?: boolean; autoFocus?: boolean; disabled?: boolean }) {
   return (
     <button
       type="button"
       autoFocus={autoFocus}
+      disabled={disabled}
       onClick={onClick}
       className={`cut t26-btn min-h-12 flex-1 text-sm ${primary ? 't26-btn-primary' : ''}`}
       style={primary ? { ['--edge' as string]: 'linear-gradient(135deg, var(--c26-cyan), var(--c26-violet), var(--c26-magenta))' } : undefined}
@@ -89,6 +90,24 @@ export function Pause2026({ mode, onResume, onRestart, onMenu }: { mode: Mode; o
           Resume
         </PanelButton>
         <PanelButton onClick={onRestart}>Restart</PanelButton>
+        <PanelButton onClick={onMenu}>Menu</PanelButton>
+      </div>
+    </div>
+  )
+}
+
+/** Поле не рисуется (нет WebGL и Canvas, чанк не загрузился, контекст не вернулся): игра стоит. */
+export function GraphicsStopped2026({ restarting, onRestart, onMenu }: { restarting: boolean; onRestart: () => void; onMenu: () => void }) {
+  return (
+    <div className="t26-scrim absolute inset-0 z-10 flex items-center justify-center" role="alertdialog" aria-modal="true" aria-labelledby="graphics-title" data-testid="graphics-stopped">
+      <div className="cut mx-4 flex w-full max-w-xs flex-col gap-3 p-5" style={{ ['--cut' as string]: '12px', ['--edge' as string]: 'linear-gradient(135deg, var(--c26-cyan), var(--c26-violet))' }}>
+        <h2 id="graphics-title" className="text-center text-xl font-bold tracking-[0.08em] text-white">
+          Graphics stopped
+        </h2>
+        <p className="text-center text-sm text-[var(--c26-text-muted)]">Your game is paused.</p>
+        <PanelButton primary autoFocus disabled={restarting} onClick={onRestart}>
+          {restarting ? 'Restarting…' : 'Restart graphics'}
+        </PanelButton>
         <PanelButton onClick={onMenu}>Menu</PanelButton>
       </div>
     </div>

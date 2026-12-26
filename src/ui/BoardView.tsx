@@ -1,10 +1,10 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type PointerEventHandler, type ReactNode } from 'react'
 import { tickAlpha } from '../game/match'
-import { createBoardRenderer, GraphicsLostError, type Theme } from '../render/createRenderer'
+import { createBoardRenderer, type Theme } from '../render/createRenderer'
 import { Dom8bitRenderer } from '../render/dom8bit'
 import type { BoardRenderer, EffectsLevel, RenderEvent, RenderSnapshot } from '../render/types'
 import { nextHalfRate, PauseGate } from './drawBudget'
-import { GraphicsGuard } from './graphicsGuard'
+import { GraphicsGuard, type GraphicsStatus } from './graphicsGuard'
 import { prefersReducedMotion } from './matchHooks'
 import type { MotionSample } from './motion'
 
@@ -26,12 +26,12 @@ interface Props {
   tick?: number
   timing?: TickTiming
   /**
-   * Тема 2026 не поднялась (нет WebGL и Canvas, чанк не загрузился) или пропавший
-   * WebGL-контекст не восстановился за 3 с (GraphicsLostError).
+   * restoring — WebGL-контекст потерян, поле поднимается заново; failed — не поднялось (нет
+   * WebGL и Canvas, чанк не загрузился, контекст не вернулся за 3 с); ok — снова рисуется.
    */
-  onFallback?: (error: unknown) => void
-  /** WebGL-контекст поля потерян: экран ставит игру на паузу. */
-  onGraphicsLost?: () => void
+  onGraphics?: (status: GraphicsStatus) => void
+  /** Сколько раз нажали RESTART GRAPHICS: новое число — новая попытка. */
+  restarts?: number
   /** ?perf: сколько занял frame() рендерера на этом кадре и какое положение нарисовано. */
   onFrame?: (ms: number, now: number, motion?: MotionSample, paused?: boolean) => void
   className?: string
@@ -62,8 +62,8 @@ export function BoardView({
   events = [],
   tick = 0,
   timing,
-  onFallback,
-  onGraphicsLost,
+  onGraphics,
+  restarts = 0,
   onFrame,
   className = '',
   style,
@@ -75,9 +75,10 @@ export function BoardView({
   const hostRef = useRef<HTMLDivElement>(null)
   const renderer = useRef<BoardRenderer | null>(null)
   const lastTick = useRef(tick)
+  const guardRef = useRef<GraphicsGuard | null>(null)
   const [gate] = useState(() => new PauseGate())
-  const latest = useRef({ effects, snapshot, tick, timing, onFallback, onGraphicsLost, onFrame })
-  latest.current = { effects, snapshot, tick, timing, onFallback, onGraphicsLost, onFrame }
+  const latest = useRef({ effects, snapshot, tick, timing, onGraphics, onFrame })
+  latest.current = { effects, snapshot, tick, timing, onGraphics, onFrame }
   // Поле 2026 пересоздаётся после потери WebGL-контекста — поверх него «Restoring graphics…».
   const [restoring, setRestoring] = useState(false)
   const { cols, rows } = snapshot
@@ -88,7 +89,6 @@ export function BoardView({
     const opts = { cols, rows, sizePx: contentSize(el), reducedMotion: reduced, effects }
     // 1986 движется дискретно — кадры ей не нужны (кроме замеров ?perf).
     const animated = theme !== '1986' || latest.current.onFrame !== undefined
-    let disposed = false
     let raf = 0
     let mounted: BoardRenderer | null = null
 
@@ -142,9 +142,9 @@ export function BoardView({
     }
 
     // Новый рендерер 2026 сразу получает текущий кадр (в start); true — он правда рисует.
-    const mount2026 = async (): Promise<boolean> => {
+    const mount2026 = async (current: () => boolean): Promise<boolean> => {
       const r = await createBoardRenderer(theme)
-      if (disposed) {
+      if (!current()) {
         r.destroy()
         return false
       }
@@ -154,7 +154,7 @@ export function BoardView({
         r.destroy()
         throw error
       }
-      if (disposed) {
+      if (!current()) {
         r.destroy()
         return false
       }
@@ -169,12 +169,15 @@ export function BoardView({
       hidden: () => document.hidden,
       onLost: () => {
         setRestoring(true)
-        latest.current.onGraphicsLost?.()
+        latest.current.onGraphics?.('restoring')
       },
-      onRestored: () => setRestoring(false),
+      onRestored: () => {
+        setRestoring(false)
+        latest.current.onGraphics?.('ok')
+      },
       onGiveUp: () => {
         setRestoring(false)
-        latest.current.onFallback?.(new GraphicsLostError())
+        latest.current.onGraphics?.('failed')
       },
     })
 
@@ -192,9 +195,8 @@ export function BoardView({
       start(r)
     } else {
       document.addEventListener('visibilitychange', onVisibility)
-      mount2026().catch((error) => {
-        if (!disposed) latest.current.onFallback?.(error)
-      })
+      guardRef.current = guard
+      guard.start()
     }
 
     const resize = new ResizeObserver(() => {
@@ -203,7 +205,6 @@ export function BoardView({
     })
     resize.observe(el)
     return () => {
-      disposed = true
       guard.dispose()
       document.removeEventListener('visibilitychange', onVisibility)
       resize.disconnect()
@@ -211,6 +212,10 @@ export function BoardView({
       setRestoring(false)
     }
   }, [theme, cols, rows])
+
+  useLayoutEffect(() => {
+    if (restarts > 0) guardRef.current?.restart()
+  }, [restarts])
 
   useLayoutEffect(() => {
     const fresh = tick !== lastTick.current

@@ -1,4 +1,4 @@
-import { autoDetectRenderer, Container, Graphics, RenderTexture, Sprite, Texture, type Renderer } from 'pixi.js'
+import { CanvasRenderer, Container, Graphics, isWebGLSupported, RenderTexture, Sprite, Texture, WebGLRenderer, type Renderer } from 'pixi.js'
 import type { Owner, PlayerId } from '../../engine/types'
 import type { BoardRenderer, BoardVariant, EffectsLevel, MountOptions, RenderEvent, RenderSnapshot } from '../types'
 import { LAND } from './palette'
@@ -23,6 +23,19 @@ function landKind(territory: Owner, x: number, y: number, s: RenderSnapshot): La
 /** Чёткость поля: не выше 2 (FULL) и 1.5 (LITE) пикселей на CSS px. */
 const MAX_RES = 2
 const LITE_MAX_RES = 1.5
+
+/**
+ * Первый доступный рендерер Pixi. Не autoDetectRenderer: тот грузит рендереры отдельными
+ * чанками, а Safari запоминает неудачную загрузку вложенного чанка, и RESTART GRAPHICS
+ * не помогал бы до перезагрузки страницы.
+ */
+function createPixiRenderer(preference: PixiPreference[]): Renderer {
+  for (const type of preference) {
+    if (type === 'canvas') return new CanvasRenderer() as Renderer
+    if (isWebGLSupported()) return new WebGLRenderer() as Renderer
+  }
+  throw new Error('No available renderer for the current environment')
+}
 
 /** Сколько раз мигает клетка удара и период мигания (как в 1986). */
 /** Клетка столкновения 2026: неоновая рамка red, 3 пульса по 320 мс, затем статично. */
@@ -105,7 +118,8 @@ export class Pixi2026Renderer implements BoardRenderer {
     // Волна захвата — над землёй, под змеями; частицы и ударные волны — поверх всего.
     this.stage.addChildAt(this.effects.under, this.stage.getChildIndex(this.landSprite) + 1)
     this.stage.addChild(this.effects.over)
-    this.renderer = await autoDetectRenderer({
+    const renderer = createPixiRenderer(this.preference)
+    await renderer.init({
       width: this.size,
       height: this.size,
       resolution: this.res,
@@ -114,11 +128,11 @@ export class Pixi2026Renderer implements BoardRenderer {
       // захвате (замер на Intel UHD). При DPR 2 края и так гладкие.
       antialias: false,
       backgroundAlpha: 0,
-      preference: this.preference,
       // Выборочный импорт: без автозагрузки browserAll / webworkerAll (доступность, DOM,
       // события, фильтры, спрайтшиты) — полю нужны только рендерер, спрайты и Graphics.
       skipExtensionImports: true,
     })
+    this.renderer = renderer
     const canvas = this.renderer.canvas as HTMLCanvasElement
     canvas.className = 'board-canvas'
     // Какой рендерер Pixi поднялся (webgl / canvas) — видно в DOM для проверок.

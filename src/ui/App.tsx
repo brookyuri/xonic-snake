@@ -4,7 +4,6 @@ import { GameScreen } from './GameScreen'
 import { HowToScreen } from './HowToScreen'
 import { Menu2026 } from '../ui26/Menu2026'
 import { SoloScreen } from './SoloScreen'
-import { GraphicsLostError, type Theme } from '../render/createRenderer'
 import { readJSON, writeJSON } from './storage'
 import { loadSettings, saveSettings, type Settings } from './settings'
 import { Toast, type ToastMessage } from './Toast'
@@ -32,25 +31,8 @@ export function App() {
     setEffects(level)
     changeSettings({ ...settings, effects: level })
   }
-  // Запасное поле 1986 — до перезагрузки, в настройки не пишется.
-  const [theme, setTheme] = useState<Theme>('2026')
   const [toast, setToast] = useState<ToastMessage | null>(null)
   const closeToast = useCallback(() => setToast(null), [])
-
-  // VISUAL_2026.md раздел 1: WebGL и Canvas не поднялись — классическое поле и тост.
-  const fallbackTo1986 = useCallback((error: unknown) => {
-    if (error instanceof GraphicsLostError) {
-      // Потерянный WebGL-контекст не вернулся: 1986 до перезагрузки, в хранилище не пишем
-      // Партия идёт дальше — поле пересоздаётся.
-      console.warn('2026 graphics lost, switching to 1986 for this session')
-      setTheme('1986')
-      setToast({ id: Date.now(), text: 'Graphics reset — switched to Classic 1986' })
-      return
-    }
-    console.warn('2026 graphics unavailable, switching to 1986:', error)
-    setTheme('1986')
-    setToast({ id: Date.now(), text: "Classic mode — your device doesn't support 2026 graphics" })
-  }, [])
 
   // VISUAL_2026.md раздел 5: тики опаздывают — эффекты снижаются сами, прямо в партии.
   const selected = settings.effects
@@ -73,7 +55,7 @@ export function App() {
   return (
     <>
       {renderScreen()}
-      <Toast toast={toast} onClose={closeToast} theme={theme} />
+      <Toast toast={toast} onClose={closeToast} theme="2026" />
     </>
   )
 
@@ -82,7 +64,7 @@ export function App() {
       return (
         <HowToScreen
           mode={settings.mode}
-          theme={theme}
+          theme="2026"
           doneLabel={firstVisit ? "GOT IT — LET'S PLAY" : 'BACK'}
           onDone={() => {
             writeJSON(SEEN_RULES_KEY, true)
@@ -94,9 +76,9 @@ export function App() {
     }
     if (screen === 'game') {
       return settings.mode === 'solo' ? (
-        <SoloScreen settings={settings} theme={theme} effects={effects} onMenu={() => setScreen('menu')} onRendererFallback={fallbackTo1986} onLateTicks={reduceEffects} />
+        <SoloScreen settings={settings} effects={effects} onMenu={() => setScreen('menu')} onLateTicks={reduceEffects} />
       ) : (
-        <GameScreen settings={settings} theme={theme} effects={effects} onMenu={() => setScreen('menu')} onRendererFallback={fallbackTo1986} onLateTicks={reduceEffects} />
+        <GameScreen settings={settings} effects={effects} onMenu={() => setScreen('menu')} onLateTicks={reduceEffects} />
       )
     }
     return (
