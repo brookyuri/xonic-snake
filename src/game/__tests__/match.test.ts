@@ -279,13 +279,13 @@ describe('tickAlpha — доля тика для плавной отрисовк
     clock.add(TICK / 2)
     match.frame()
     expect(match.alpha()).toBeCloseTo(0.75)
-    // Следующий тик опоздал на 30 мс: доля считается от фактического начала тика.
+    // Следующий тик опоздал на 30 мс: доля считается от планового момента, опоздание не теряется.
     clock.set(end + 2 * TICK + 30)
     match.frame()
     expect(match.snapshot.ticks).toBe(2)
-    expect(match.alpha()).toBe(0)
+    expect(match.alpha()).toBeCloseTo(30 / TICK)
     clock.add(TICK / 2)
-    expect(match.alpha()).toBeCloseTo(0.5)
+    expect(match.alpha()).toBeCloseTo(0.5 + 30 / TICK)
     match.pause()
     expect(match.alpha()).toBe(1)
   })

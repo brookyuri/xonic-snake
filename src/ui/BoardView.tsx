@@ -7,7 +7,7 @@ import { GraphicsGuard } from './graphicsGuard'
 import { prefersReducedMotion } from './matchHooks'
 import type { MotionSample } from './motion'
 
-/** Для плавного движения: когда начался последний тик, его длина и идёт ли игра. */
+/** Для плавного движения: плановый момент последнего тика, его длина и идёт ли игра. */
 export interface TickTiming {
   at: number
   tickMs: number
@@ -39,8 +39,6 @@ interface Props {
   children?: ReactNode
 }
 
-/** Кадр ближе этого к следующему тику не рисуется (тик придёт в этом же rAF). */
-const FRAME_GUARD_MS = 4
 /** frame() в среднем дороже — рисуем через кадр. */
 const SLOW_FRAME_MS = 6
 
@@ -99,29 +97,24 @@ export function BoardView({
       lastTick.current = latest.current.tick
       r.update(latest.current.snapshot, [])
       if (!animated) return
-      // Бюджет на слабых устройствах (VISUAL_2026.md раздел 5 — тики важнее кадров):
-      // 1) кадр, в котором вот-вот будет тик, не рисуем — его занимают тик и коммит React,
-      //    а картинка при alpha ≈ 1 почти не отличается от предыдущей;
-      // 2) если frame() в среднем дороже SLOW_FRAME_MS, рисуем через кадр (~30 FPS).
+      // Бюджет на слабых устройствах (VISUAL_2026.md раздел 5 — тики важнее кадров): если
+      // frame() в среднем дороже SLOW_FRAME_MS, рисуем через кадр (~30 FPS).
+      // Положение — по времени кадра time, тому же, по которому контроллер решает о тике.
       let avg = 0
       let odd = false
       raf = requestAnimationFrame(function loop(time) {
         raf = requestAnimationFrame(loop)
         const started = performance.now()
         const t = latest.current.timing
-        // Только в узком окне у ожидаемого тика: после отсчёта или паузы последний тик давний,
-        // и правило «перед тиком» не должно гасить все кадры до первого тика.
-        const due = t ? t.at + t.tickMs : 0
-        if (t?.running && started >= due - FRAME_GUARD_MS && started < due + FRAME_GUARD_MS * 2) return
         odd = !odd
         if (avg > SLOW_FRAME_MS && odd) return
-        const alpha = t && !reduced ? tickAlpha(started, t.at, t.tickMs, t.running) : 1
+        const alpha = t && !reduced ? tickAlpha(time, t.at, t.tickMs, t.running) : 1
         r.frame(alpha)
         const ms = performance.now() - started
         avg = avg === 0 ? ms : avg * 0.9 + ms * 0.1
         const { onFrame, tick } = latest.current
         // Без интерполяции (1986, reduced motion) равномерность не измеряется.
-        if (onFrame) onFrame(ms, started, theme !== '1986' && !reduced ? { at: time, tick, alpha, running: t?.running ?? false } : undefined)
+        if (onFrame) onFrame(ms, time, theme !== '1986' && !reduced ? { at: time, tick, alpha, running: t?.running ?? false } : undefined)
       })
     }
 

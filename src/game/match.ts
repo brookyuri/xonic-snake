@@ -26,8 +26,13 @@ export interface Snapshot<S, E> {
   queue: readonly Direction[]
   /** Сколько занял сам тик (движок, плюс ход бота, если он не был посчитан заранее), мс. */
   lastTickCostMs: number
-  /** Когда начался последний тик (часы матча). */
+  /** Когда последний тик начался на самом деле (часы матча) — для замеров опозданий. */
   lastTickAt: number
+  /**
+   * Плановый момент последнего тика — от него считается положение между клетками.
+   * tickAnchorAt + tickMs — момент следующего тика.
+   */
+  tickAnchorAt: number
 }
 
 export type MatchSnapshot = Snapshot<GameState, GameEvent>
@@ -41,12 +46,13 @@ export interface TickOptions {
 
 /**
  * Доля прошедшего тика 0..1 для плавной отрисовки (VISUAL_2026.md «Движение»): 0 — только
- * что был тик, 1 — пора следующий. Вне игры (отсчёт, пауза, паузы Solo, конец) — 1: кадр
+ * что был тик, 1 — пора следующий. Считается от планового момента тика: тик срабатывает на
+ * первом кадре после плана, и опоздание — уже пройденный путь. Вне игры (отсчёт, пауза, паузы Solo, конец) — 1: кадр
  * стоит на месте, в клетках последнего тика.
  */
-export function tickAlpha(now: number, lastTickAt: number, tickMs: number, running: boolean): number {
+export function tickAlpha(now: number, tickAnchorAt: number, tickMs: number, running: boolean): number {
   if (!running || tickMs <= 0) return 1
-  const alpha = (now - lastTickAt) / tickMs
+  const alpha = (now - tickAnchorAt) / tickMs
   return alpha <= 0 ? 0 : alpha >= 1 ? 1 : alpha
 }
 
@@ -88,6 +94,7 @@ export abstract class TickController<S, E> {
       queue: [],
       lastTickCostMs: 0,
       lastTickAt: 0,
+      tickAnchorAt: 0,
     }
     this.startCountdown()
   }
@@ -138,15 +145,17 @@ export abstract class TickController<S, E> {
     if (this.snapshot.phase === 'LEVEL_CLEAR') this.startCountdown()
   }
 
-  /** Доля текущего тика для рендерера (frame(alpha)). */
-  alpha(): number {
-    const { phase, lastTickAt } = this.snapshot
-    return tickAlpha(this.now(), lastTickAt, this.tickMs, phase === 'RUNNING')
+  /** Доля текущего тика для рендерера (frame(alpha)); time — время кадра. */
+  alpha(time = this.now()): number {
+    const { phase, tickAnchorAt } = this.snapshot
+    return tickAlpha(time, tickAnchorAt, this.tickMs, phase === 'RUNNING')
   }
 
-  /** Один кадр. Максимум один тик за вызов: отставшая вкладка не «догоняет» пачкой. */
-  frame(): void {
-    const now = this.now()
+  /**
+   * Один кадр. Максимум один тик за вызов: отставшая вкладка не «догоняет» пачкой.
+   * now — время кадра: в браузере timestamp из requestAnimationFrame, тот же, что у отрисовки.
+   */
+  frame(now = this.now()): void {
     const { phase } = this.snapshot
 
     if (phase === 'COUNTDOWN') {
@@ -155,7 +164,9 @@ export abstract class TickController<S, E> {
         this.nextTickAt = this.countdownEndsAt + this.tickMs
         this.update({ phase: 'RUNNING', countdown: 0 })
       } else {
-        const countdown = Math.ceil((this.countdownEndsAt - now) / 1000)
+        // Время кадра бывает чуть раньше старта отсчёта (нажали RESUME перед кадром) — не «4».
+        const left = Math.min(this.countdownEndsAt - now, this.countdownMs)
+        const countdown = Math.ceil(left / 1000)
         if (countdown !== this.snapshot.countdown) this.update({ countdown })
       }
       return
@@ -167,11 +178,12 @@ export abstract class TickController<S, E> {
     }
 
     if (phase !== 'RUNNING' || now < this.nextTickAt) return
-    this.tick()
     // Накопитель без дрейфа: следующий тик отсчитывается от запланированного, не от фактического.
-    this.nextTickAt += this.tickMs
-    // Если кадр опоздал больше чем на тик — пропущенное время не отыгрываем.
-    if (this.nextTickAt <= now) this.nextTickAt = now + this.tickMs
+    // Если кадр опоздал больше чем на тик — пропущенное время не отыгрываем: план — от now.
+    const anchor = this.nextTickAt + this.tickMs <= now ? now : this.nextTickAt
+    this.nextTickAt = anchor + this.tickMs
+    // Якорь уходит в снимок вместе с тиком: подписчики рисуют этот же кадр.
+    this.tick(anchor)
   }
 
   private startCountdown(): void {
@@ -183,7 +195,7 @@ export abstract class TickController<S, E> {
     })
   }
 
-  private tick(): void {
+  private tick(anchor: number): void {
     const tickAt = this.now()
     const started = performance.now()
     const { state, queue, ticks } = this.snapshot
@@ -199,6 +211,7 @@ export abstract class TickController<S, E> {
       phase: result.phase,
       lastTickCostMs: performance.now() - started,
       lastTickAt: tickAt,
+      tickAnchorAt: anchor,
     })
   }
 

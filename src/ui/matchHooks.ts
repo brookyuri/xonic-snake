@@ -4,7 +4,8 @@ import { swipeDirection } from './swipe'
 
 /** Что нужно экрану от контроллера матча (Duel и Solo). */
 export interface Steerable {
-  frame(): void
+  /** time — время кадра (timestamp из requestAnimationFrame). */
+  frame(time?: number): void
   steer(direction: Direction): void
   pause(): void
   togglePause(): void
@@ -27,11 +28,11 @@ const KEY_TO_DIRECTION: Record<string, Direction> = {
 
 export const prefersReducedMotion = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
-/** Цикл кадров: контроллер сам решает, пора ли тикать. */
+/** Цикл кадров: контроллер сам решает, пора ли тикать. Время — то же, что у отрисовки поля. */
 export function useFrameLoop(controller: Steerable): void {
   useEffect(() => {
-    let frame = requestAnimationFrame(function loop() {
-      controller.frame()
+    let frame = requestAnimationFrame(function loop(time) {
+      controller.frame(time)
       frame = requestAnimationFrame(loop)
     })
     return () => cancelAnimationFrame(frame)

@@ -314,7 +314,7 @@ function Match({ settings, onMenu, onRestart, onRendererFallback, onSlowRenderer
             snapshot={boardSnapshot}
             events={events}
             tick={ticks}
-            timing={{ at: snap.lastTickAt, tickMs, running: phase === 'RUNNING' }}
+            timing={{ at: snap.tickAnchorAt, tickMs, running: phase === 'RUNNING' }}
             onFallback={onRendererFallback}
             // Поле восстанавливается после потери WebGL-контекста — бот не должен играть вслепую.
             onGraphicsLost={() => controller.pause()}
