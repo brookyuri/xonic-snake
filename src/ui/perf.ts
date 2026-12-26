@@ -94,7 +94,7 @@ export interface FrameRecorder {
   /** paused — кадр на паузе: в FPS и время frame() не входит. */
   record(ms: number, now: number, motion?: MotionSample, paused?: boolean): void
   summary(): FrameSummary
-  /** Равномерность движения; null — не измерялась (1986, reduced motion). */
+  /** Равномерность движения; null — не измерялась (reduced motion). */
   motion(tickMs: number): MotionSummary | null
 }
 

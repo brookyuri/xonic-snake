@@ -4,7 +4,7 @@ import { resolveRound } from '../../engine/resolve'
 import { getLegalMoves } from '../../engine/moves'
 import { continueSolo, createSoloState, resolveSoloTick, type SoloState } from '../../engine/solo'
 import type { GameState } from '../../engine/types'
-import { snapshotFromDuel, snapshotFromSolo, staticSnapshot } from '../adapters'
+import { snapshotFromDuel, snapshotFromSolo } from '../adapters'
 import { frameGrid, put, soloFromGrid } from '../../engine/solo/__tests__/soloHelpers'
 
 /** Duel: оба игрока идут прямо, если можно, иначе — первый допустимый ход. */
@@ -95,16 +95,5 @@ describe('snapshotFromSolo', () => {
     const snap = snapshotFromSolo(respawned, r.events)
     expect(snap.snakes[0].prevHead).toEqual(respawned.player.head)
     expect(snap.snakes[0].trail).toEqual([])
-  })
-})
-
-describe('staticSnapshot', () => {
-  it('diagram: heads and balls without movement', () => {
-    const board = [[{ territory: 'P1', trail: 'NONE' }, { territory: 'NONE', trail: 'NONE' }]] as const
-    const snap = staticSnapshot('solo', board, [{ id: 'P1', pos: { x: 0, y: 0 }, direction: 'RIGHT' }], [{ x: 1, y: 0 }])
-    expect(snap.cols).toBe(2)
-    expect(snap.rows).toBe(1)
-    expect(snap.snakes[0]).toMatchObject({ head: { x: 0, y: 0 }, prevHead: { x: 0, y: 0 }, trail: [] })
-    expect(snap.balls).toEqual([{ pos: { x: 1, y: 0 }, prev: { x: 1, y: 0 } }])
   })
 })

@@ -217,14 +217,6 @@ export function markLastGameRematch(): void {
   writeJSON(GAMES_KEY, games)
 }
 
-export function formatStatsLine(stats: PlayerStats): string {
-  return `Played ${stats.gamesPlayed} · Won ${stats.wins} · Best ${stats.bestTerritory}%`
-}
-
-export function formatSoloStatsLine(stats: SoloStats): string {
-  return `Played ${stats.gamesPlayed} · Best ${stats.bestScore} · Level ${stats.bestLevel}`
-}
-
 /** JSON, который тестеры присылают после плейтеста: сводки Duel (stats) и Solo (solo), все партии. */
 export function exportStats(): string {
   return JSON.stringify(

@@ -1,7 +1,6 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type PointerEventHandler, type ReactNode } from 'react'
 import { tickAlpha } from '../game/match'
-import { createBoardRenderer, type Theme } from '../render/createRenderer'
-import { Dom8bitRenderer } from '../render/dom8bit'
+import { createBoardRenderer } from '../render/createRenderer'
 import type { BoardRenderer, EffectsLevel, RenderEvent, RenderSnapshot } from '../render/types'
 import { nextHalfRate, PauseGate } from './drawBudget'
 import { GraphicsGuard, type GraphicsStatus } from './graphicsGuard'
@@ -18,7 +17,6 @@ export interface TickTiming {
 }
 
 interface Props {
-  theme: Theme
   effects?: EffectsLevel
   snapshot: RenderSnapshot
   /** События последнего тика: рендерер получает их один раз — когда сменился tick. */
@@ -50,13 +48,12 @@ function contentSize(el: HTMLElement): number {
 }
 
 /**
- * Поле на экране: рамка (DOM), внутри — рендерер темы (BoardRenderer), сверху — оверлеи.
+ * Поле на экране: рамка (DOM), внутри — рендерер (BoardRenderer), сверху — оверлеи.
  * Рендерер монтируется прямо в элемент рамки и ставит свои узлы первыми, перед
  * React-оверлеями. update() — при каждой смене кадра (события — только на тике),
  * frame(alpha) — на каждом кадре rAF.
  */
 export function BoardView({
-  theme,
   effects = 'full',
   snapshot,
   events = [],
@@ -79,7 +76,7 @@ export function BoardView({
   const [gate] = useState(() => new PauseGate())
   const latest = useRef({ effects, snapshot, tick, timing, onGraphics, onFrame })
   latest.current = { effects, snapshot, tick, timing, onGraphics, onFrame }
-  // Поле 2026 пересоздаётся после потери WebGL-контекста — поверх него «Restoring graphics…».
+  // Поле пересоздаётся после потери WebGL-контекста — поверх него «Restoring graphics…».
   const [restoring, setRestoring] = useState(false)
   const { cols, rows } = snapshot
 
@@ -87,8 +84,6 @@ export function BoardView({
     const el = hostRef.current!
     const reduced = prefersReducedMotion()
     const opts = { cols, rows, sizePx: contentSize(el), reducedMotion: reduced, effects }
-    // 1986 движется дискретно — кадры ей не нужны (кроме замеров ?perf).
-    const animated = theme !== '1986' || latest.current.onFrame !== undefined
     let raf = 0
     let mounted: BoardRenderer | null = null
 
@@ -97,12 +92,11 @@ export function BoardView({
       // Уровень мог смениться, пока рендерер поднимался.
       r.setEffects?.(latest.current.effects)
       // Только dev-сборка: рендерер для автоматических проверок в браузере.
-      if (import.meta.env.DEV && theme !== '1986') (window as { __tsRenderer?: unknown }).__tsRenderer = r
+      if (import.meta.env.DEV) (window as { __tsRenderer?: unknown }).__tsRenderer = r
       renderer.current = r
       lastTick.current = latest.current.tick
       r.update(latest.current.snapshot, [])
       gate.invalidate()
-      if (!animated) return
       // Бюджет на слабых устройствах (VISUAL_2026.md раздел 5 — тики важнее кадров): если
       // frame() в среднем дорогой, рисуем через кадр (~30 FPS, пороги — nextHalfRate).
       // Положение — по времени кадра time, тому же, по которому контроллер решает о тике.
@@ -122,8 +116,8 @@ export function BoardView({
         avg = avg === 0 ? ms : avg * 0.9 + ms * 0.1
         half = nextHalfRate(half, avg)
         const { onFrame, tick } = latest.current
-        // Без интерполяции (1986, reduced motion) равномерность не измеряется.
-        if (onFrame) onFrame(ms, time, theme !== '1986' && !reduced ? { at: time, tick, alpha, running: t?.running ?? false } : undefined, t?.paused)
+        // Без интерполяции (reduced motion) равномерность не измеряется.
+        if (onFrame) onFrame(ms, time, !reduced ? { at: time, tick, alpha, running: t?.running ?? false } : undefined, t?.paused)
       })
     }
 
@@ -137,13 +131,13 @@ export function BoardView({
         r?.destroy()
       } catch (error) {
         // Разрушение на потерянном контексте не должно мешать пересозданию.
-        console.warn('2026 renderer destroy failed:', error)
+        console.warn('Board renderer destroy failed:', error)
       }
     }
 
-    // Новый рендерер 2026 сразу получает текущий кадр (в start); true — он правда рисует.
-    const mount2026 = async (current: () => boolean): Promise<boolean> => {
-      const r = await createBoardRenderer(theme)
+    // Новый рендерер сразу получает текущий кадр (в start); true — он правда рисует.
+    const mountRenderer = async (current: () => boolean): Promise<boolean> => {
+      const r = await createBoardRenderer()
       if (!current()) {
         r.destroy()
         return false
@@ -164,7 +158,7 @@ export function BoardView({
     }
 
     const guard = new GraphicsGuard({
-      mount: mount2026,
+      mount: mountRenderer,
       teardown,
       hidden: () => document.hidden,
       onLost: () => {
@@ -188,16 +182,9 @@ export function BoardView({
       else if (guard.status === 'ok' && mounted?.healthy?.() === false) guard.lost()
     }
 
-    if (theme === '1986') {
-      // Dom8bitRenderer монтируется синхронно: поле в DOM уже в этом кадре.
-      const r = new Dom8bitRenderer()
-      void r.mount(el, opts)
-      start(r)
-    } else {
-      document.addEventListener('visibilitychange', onVisibility)
-      guardRef.current = guard
-      guard.start()
-    }
+    document.addEventListener('visibilitychange', onVisibility)
+    guardRef.current = guard
+    guard.start()
 
     const resize = new ResizeObserver(() => {
       renderer.current?.resize(contentSize(el))
@@ -211,7 +198,7 @@ export function BoardView({
       teardown()
       setRestoring(false)
     }
-  }, [theme, cols, rows])
+  }, [cols, rows])
 
   useLayoutEffect(() => {
     if (restarts > 0) guardRef.current?.restart()
@@ -232,12 +219,10 @@ export function BoardView({
   const paused = timing?.paused ?? false
   useLayoutEffect(() => gate.setPaused(paused, performance.now()), [gate, paused])
 
-  const frame = theme === '1986' ? `board-frame ${snapshot.loading ? 'board-loading' : ''}` : 'board-2026'
   return (
     <div
       ref={hostRef}
-      data-theme={theme}
-      className={`${frame} relative aspect-square overflow-hidden ${className}`}
+      className={`board-2026 relative aspect-square overflow-hidden ${className}`}
       style={style}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}

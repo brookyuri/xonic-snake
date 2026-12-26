@@ -3,7 +3,6 @@ import {
   exportStats,
   recordAbandoned,
   unrecordAbandoned,
-  formatStatsLine,
   loadGames,
   loadStats,
   markLastGameRematch,
@@ -66,7 +65,6 @@ describe('stats', () => {
 
     expect(loadStats()).toEqual({ gamesPlayed: 3, wins: 1, losses: 1, draws: 1, bestTerritory: 34, abandoned: 0 })
     expect(loadGames().map((g) => g.rematch)).toEqual([false, true, false])
-    expect(formatStatsLine(loadStats())).toBe('Played 3 · Won 1 · Best 34%')
   })
 
   it('keeps only the last 200 games', () => {

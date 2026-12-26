@@ -1,5 +1,4 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import type { Theme } from '../render/createRenderer'
 import { gameLayout, type GameLayout } from './gameLayout'
 import { useViewport } from './viewport'
 
@@ -8,7 +7,7 @@ import { useViewport } from './viewport'
  * Пока экран открыт, на <html> — класс ts-game: страница не прокручивается и не тянется
  * (overflow hidden, overscroll-behavior none, touch-action none на области игры).
  */
-export function useGameLayout(theme: Theme, cols: number): { layout: GameLayout | null; headerRef: RefObject<HTMLElement> } {
+export function useGameLayout(cols: number): { layout: GameLayout | null; headerRef: RefObject<HTMLElement> } {
   const headerRef = useRef<HTMLElement>(null)
   const viewport = useViewport()
   const [headerPx, setHeaderPx] = useState(0)
@@ -27,8 +26,8 @@ export function useGameLayout(theme: Theme, cols: number): { layout: GameLayout 
     const observer = new ResizeObserver(update)
     observer.observe(el)
     return () => observer.disconnect()
-  }, [theme])
+  }, [])
 
-  const layout = viewport && headerPx > 0 ? gameLayout({ theme, cols, headerPx, ...viewport }) : null
+  const layout = viewport && headerPx > 0 ? gameLayout({ cols, headerPx, ...viewport }) : null
   return { layout, headerRef }
 }

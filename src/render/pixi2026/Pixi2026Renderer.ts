@@ -37,8 +37,7 @@ function createPixiRenderer(preference: PixiPreference[]): Renderer {
   throw new Error('No available renderer for the current environment')
 }
 
-/** Сколько раз мигает клетка удара и период мигания (как в 1986). */
-/** Клетка столкновения 2026: неоновая рамка red, 3 пульса по 320 мс, затем статично. */
+/** Клетка столкновения: неоновая рамка red, 3 пульса по 320 мс, затем статично. */
 const HIT_PULSES = 3
 const HIT_PULSE_MS = 320
 const HIT_RED = 0xff3355
@@ -274,7 +273,7 @@ export class Pixi2026Renderer implements BoardRenderer {
     }
   }
 
-  /** Змеи: BLUE, затем RED — RED сверху (как в 1986). */
+  /** Змеи: BLUE, затем RED — RED сверху. */
   private updateSnakes(s: RenderSnapshot): void {
     const seen = new Set<PlayerId>()
     for (const view of s.snakes) {

@@ -1,9 +1,9 @@
 import { MAX_ROUNDS } from '../engine/constants'
-import type { Cell, Direction, GameState, Pos } from '../engine/types'
+import type { Cell, Direction, GameState, PlayerId, Pos } from '../engine/types'
 
 /**
  * Маленькая схема для HOW TO PLAY в нотации GAME_RULES.md (. B R b r 1 2).
- * Возвращает GameState, чтобы схему рисовал тот же компонент Board.
+ * Возвращает GameState, чтобы схема совпадала с состоянием партии.
  */
 export function diagram(rows: string[], directions: { P1: Direction; P2: Direction }): GameState {
   const heads: Partial<Record<'P1' | 'P2', Pos>> = {}
@@ -29,10 +29,21 @@ export function diagram(rows: string[], directions: { P1: Direction; P2: Directi
   return { board, players: { P1: player('P1'), P2: player('P2') }, round: 0, maxRounds: MAX_ROUNDS, status: 'PLAYING' }
 }
 
+/** Голова змейки на схеме. */
+export interface HeadView {
+  id: PlayerId
+  pos: Pos
+  direction: Direction
+}
+
+/** Головы Duel: BLUE и RED. */
+export const duelHeads = (state: GameState): HeadView[] =>
+  (['P1', 'P2'] as const).map((id) => ({ id, pos: state.players[id].head, direction: state.players[id].direction }))
+
 /** Схема Solo: '#' земля, 't' след, '1' голова, 'o' шарик, '.' пусто. */
 export interface SoloDiagram {
   board: Cell[][]
-  heads: { id: 'P1'; pos: Pos; direction: Direction }[]
+  heads: HeadView[]
   balls: Pos[]
 }
 

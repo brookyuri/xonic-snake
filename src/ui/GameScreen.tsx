@@ -8,15 +8,10 @@ import { normalBotSteps } from '../bot/normalBot'
 import { FINAL_SECONDS, formatClock, maxRoundsFor, SPEEDS, timeLeftMs } from '../game/config'
 import { lastQueuedDirection } from '../game/input'
 import { MatchController } from '../game/match'
-import { DUEL_LEGEND, type Flash } from './Board'
 import { BoardView } from './BoardView'
 import { snapshotFromDuel } from '../render/adapters'
-import type { Theme } from '../render/createRenderer'
 import type { EffectsLevel, RenderSnapshot } from '../render/types'
-import { DPad } from './DPad'
-import { CountdownOverlay, EventLine, PauseButton, PerfPanel } from './GameChrome'
-import { GameOverScreen } from './GameOverScreen'
-import { PauseScreen } from './PauseScreen'
+import { PerfPanel } from './PerfPanel'
 import { DuelHud2026, EventLine2026 } from '../ui26/Hud2026'
 import { Controls2026 } from '../ui26/Controls2026'
 import { Countdown2026, GameOver2026, GraphicsStopped2026, Pause2026 } from '../ui26/Overlays2026'
@@ -71,7 +66,6 @@ interface MatchProps extends Props {
 }
 
 function Match({ settings, effects, onMenu, onRestart, onLateTicks }: MatchProps) {
-  const theme = '2026' as Theme
   const tickMs = SPEEDS[settings.speed]
   const [controller] = useState(
     () =>
@@ -86,10 +80,9 @@ function Match({ settings, effects, onMenu, onRestart, onLateTicks }: MatchProps
   const snap = useSyncExternalStore(subscribe, () => controller.snapshot)
   const { state, phase, events, ticks } = snap
 
-  const [flash, setFlash] = useState<Flash | null>(null)
   const [endVisible, setEndVisible] = useState(false)
-  const flashId = useRef(0)
   // Одно событие за раз: вместе с угрозой строка событий — максимум две строки.
+  const [, redraw] = useState(0)
   const feed = useRef(new MessageFeed(MESSAGE_HOLD_MS, 1))
   const danger = useRef(new HeldFlag())
   const match = useRef({ startedAt: new Date().toISOString(), captures: 0, recorded: false })
@@ -202,22 +195,9 @@ function Match({ settings, effects, onMenu, onRestart, onLateTicks }: MatchProps
       }
     }
     feed.current.push(describeRound(events), performance.now())
-
-    const captured = new Map<number, PlayerId>()
-    for (const event of events) {
-      if (event.type !== 'CAPTURED') continue
-      if (event.player === 'P1') match.current.captures++
-      for (const c of event.cells) captured.set(c.y * BOARD_SIZE + c.x, event.player)
-    }
-    // Вспышка захвата — эффект, при prefers-reduced-motion не показываем.
-    if (captured.size > 0 && !prefersReducedMotion()) {
-      const id = ++flashId.current
-      // Захваченные клетки на один тик белые, затем сразу цвет земли — без плавного перехода.
-      setFlash({ cells: captured })
-      setTimeout(() => {
-        if (flashId.current === id) setFlash(null)
-      }, tickMs)
-    }
+    // Лента живёт в ref: без перерисовки «+N» появилось бы только на следующем тике.
+    if (events.some((e) => e.type === 'CAPTURED')) redraw((n) => n + 1)
+    for (const event of events) if (event.type === 'CAPTURED' && event.player === 'P1') match.current.captures++
 
     if (state.status === 'FINISHED' && !match.current.recorded) {
       match.current.recorded = true
@@ -257,12 +237,10 @@ function Match({ settings, effects, onMenu, onRestart, onLateTicks }: MatchProps
   const boardSnapshot = useMemo(
     (): RenderSnapshot => ({
       ...snapshotFromDuel(state, events),
-      flash: flash?.cells ?? null,
-      loading: phase === 'COUNTDOWN',
       danger: inDanger,
       highlight: phase === 'FINISHED' ? describeEnd(state, events).highlight : undefined,
     }),
-    [state, events, flash, phase, inDanger]
+    [state, events, phase, inDanger]
   )
   const bluePercent = territoryPercent(state, 'P1')
   const redPercent = territoryPercent(state, 'P2')
@@ -272,49 +250,29 @@ function Match({ settings, effects, onMenu, onRestart, onLateTicks }: MatchProps
   const canSteer = phase === 'RUNNING' || phase === 'COUNTDOWN'
 
   const swipe = useSwipe(controller)
-  const { layout, headerRef } = useGameLayout(theme, BOARD_SIZE)
-  // Тема 2026: свои HUD, строка событий и управление (VISUAL_2026.md раздел 4); 1986 — как было.
-  const t26 = theme === '2026'
+  const { layout, headerRef } = useGameLayout(BOARD_SIZE)
 
   return (
-    <div className={t26 ? 't26-screen t26-duel' : 'screen'}>
+    <div className="t26-screen t26-duel">
       <div className="relative mx-auto flex h-full w-full max-w-[480px] flex-col px-4">
         {perfSamples && <PerfPanel summary={summarizePerf(perfSamples, tickMs)} frames={frames?.summary()} />}
-        {t26 ? (
-          <header ref={headerRef} className="shrink-0 pt-3">
-            <DuelHud2026
-              bluePercent={bluePercent}
-              redPercent={redPercent}
-              clock={formatClock(timeLeft)}
-              finalSeconds={finalSeconds}
-              difficulty={settings.difficulty}
-            />
-            <EventLine2026 lines={lines} urgent={inDanger} tone="duel" />
-          </header>
-        ) : (
         <header ref={headerRef} className="shrink-0 pt-3">
-          <div className="flex items-center gap-2 whitespace-nowrap font-pixel text-[10px]" data-testid="hud">
-            <span className="shrink-0 text-ts-blue">BLUE {bluePercent}%</span>
-            <span
-              data-testid="timer"
-              className={`flex-1 text-center text-xs text-ts-timer ${finalSeconds ? 'timer-final' : ''}`}
-            >
-              {formatClock(timeLeft)}
-            </span>
-            <span className="shrink-0 text-ts-red">RED {redPercent}%</span>
-            <PauseButton disabled={!canSteer} onPause={() => controller.pause()} />
-          </div>
-          <EventLine lines={lines} urgent={inDanger} />
+          <DuelHud2026
+            bluePercent={bluePercent}
+            redPercent={redPercent}
+            clock={formatClock(timeLeft)}
+            finalSeconds={finalSeconds}
+            difficulty={settings.difficulty}
+          />
+          <EventLine2026 lines={lines} urgent={inDanger} tone="duel" />
         </header>
-        )}
 
         <div
-          // 2026: рамка шире сетки на отступ (скос вне сетки) — слот заходит в поля экрана,
+          // Рамка шире сетки на отступ (скос вне сетки) — слот заходит в поля экрана,
           // чтобы сетка осталась ≥ 343 px на 375×667.
-          className={`board-slot flex min-h-0 flex-1 items-center justify-center py-1 ${theme === '2026' ? 'board-slot-2026' : ''}`}
+          className="board-slot board-slot-2026 flex min-h-0 flex-1 items-center justify-center py-1"
         >
           <BoardView
-            theme={theme}
             effects={effects}
             snapshot={boardSnapshot}
             events={events}
@@ -328,17 +286,11 @@ function Match({ settings, effects, onMenu, onRestart, onLateTicks }: MatchProps
             style={{ touchAction: 'none', width: layout ? `min(${layout.boardPx}px, 100cqw, 100cqh)` : undefined }}
             {...swipe}
           >
-            {phase === 'COUNTDOWN' && (t26 ? <Countdown2026 value={snap.countdown} /> : <CountdownOverlay value={snap.countdown} />)}
+            {phase === 'COUNTDOWN' && <Countdown2026 value={snap.countdown} />}
           </BoardView>
         </div>
 
-        {t26 ? (
-          <Controls2026 heading={heading} onSteer={(d) => controller.steer(d)} canSteer={canSteer} onPause={() => controller.pause()} layout={layout} />
-        ) : (
-        <div className="flex shrink-0 justify-center pb-4 pt-2" data-testid="dpad">
-          <DPad heading={heading} onSteer={(d) => controller.steer(d)} disabled={!canSteer} size={layout?.padPx} />
-        </div>
-        )}
+        <Controls2026 heading={heading} onSteer={(d) => controller.steer(d)} canSteer={canSteer} onPause={() => controller.pause()} layout={layout} />
 
         {phase === 'PAUSED' && graphics.stopped && (
           <GraphicsStopped2026
@@ -351,7 +303,7 @@ function Match({ settings, effects, onMenu, onRestart, onLateTicks }: MatchProps
           />
         )}
 
-        {phase === 'PAUSED' && !graphics.stopped && t26 && (
+        {phase === 'PAUSED' && !graphics.stopped && (
           <Pause2026
             mode="duel"
             onResume={graphics.controls.resume}
@@ -366,22 +318,7 @@ function Match({ settings, effects, onMenu, onRestart, onLateTicks }: MatchProps
           />
         )}
 
-        {phase === 'PAUSED' && !t26 && (
-          <PauseScreen
-            legend={DUEL_LEGEND}
-            onResume={graphics.controls.resume}
-            onRestart={() => {
-              abandon()
-              onRestart(false)
-            }}
-            onMenu={() => {
-              abandon()
-              onMenu()
-            }}
-          />
-        )}
-
-        {end && endVisible && t26 && (
+        {end && endVisible && (
           <GameOver2026
             title={end.title === 'RED WINS' ? 'AI WINS' : end.title}
             titleColor={end.title === 'YOU WIN' ? 'var(--c26-cyan)' : end.title === 'RED WINS' ? 'var(--c26-red)' : 'var(--c26-text)'}
@@ -395,26 +332,6 @@ function Match({ settings, effects, onMenu, onRestart, onLateTicks }: MatchProps
               <span className="text-[var(--c26-red)]">AI {redPercent}%</span>
             </div>
           </GameOver2026>
-        )}
-
-        {end && endVisible && !t26 && (
-          <GameOverScreen
-            title={end.title}
-            titleClass={end.title === 'YOU WIN' ? 'text-ts-blue' : end.title === 'RED WINS' ? 'text-ts-red' : 'text-ts-text'}
-            reason={end.reason}
-            onPlayAgain={() => onRestart(true)}
-            onMenu={onMenu}
-            perfJson={
-              perfSamples
-                ? () => perfReport(summarizePerf(perfSamples, tickMs), settings, { selected: settings.effects, actual: effects }, frames?.summary(), frames?.motion(tickMs))
-                : undefined
-            }
-          >
-            <div className="flex gap-6 font-pixel text-[10px]">
-              <span className="text-ts-blue">BLUE {bluePercent}%</span>
-              <span className="text-ts-red">RED {redPercent}%</span>
-            </div>
-          </GameOverScreen>
         )}
       </div>
     </div>

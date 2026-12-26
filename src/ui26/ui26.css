@@ -1,6 +1,5 @@
 /*
- * Экраны темы 2026 (VISUAL_2026.md раздел 4). Только классы с префиксом t26 / cut — тема 1986
- * их не использует. Цвета — токены --c26-* из theme.css.
+ * Экраны игры (VISUAL_2026.md раздел 4): классы с префиксом t26 / cut. Цвета — токены --c26-* из theme.css.
  */
 
 /* Общий фон: bg + сотовая текстура + 2 пятна света за краями экрана (cyan и magenta/red). */
@@ -86,7 +85,7 @@
   filter: drop-shadow(0 0 10px rgba(255, 51, 85, 0.4));
 }
 
-/* Кнопка 2026: скос 10px, рамка cyan → violet, нажатие — светлее заливка. */
+/* Кнопка: скос 10px, рамка cyan → violet, нажатие — светлее заливка. */
 .t26-btn {
   --edge: linear-gradient(135deg, var(--c26-cyan), var(--c26-violet));
   display: flex;
@@ -310,7 +309,7 @@
   box-shadow: 0 0 6px rgba(34, 229, 255, 0.8);
 }
 
-/* Строка событий 2026: 22px, gold со свечением; угроза — red; Solo — magenta-soft. */
+/* Строка событий: 22px, gold со свечением; угроза — red; Solo — magenta-soft. */
 .t26-events {
   height: 22px;
   font-size: 13px;

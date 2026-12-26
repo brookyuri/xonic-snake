@@ -13,31 +13,15 @@ body,
 
 body {
   margin: 0;
-  background: var(--c-bg);
-  color: var(--c-text);
-  /* Длинный текст — моноширинный системный стек; пиксельный шрифт — только короткие надписи. */
-  font-family: var(--font-mono);
+  background: var(--c26-bg);
+  color: var(--c26-text);
+  font-family: var(--font-26);
   /* Частые тапы по D-pad: без зума двойным тапом, без выделения текста, без подсветки тапа. */
   touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior: none;
-}
-
-/*
- * Экран на всю видимую высоту телефона с учётом выреза и home-индикатора. --app-h —
- * window.innerHeight (src/ui/viewport.ts): реально видимая область без адресной строки
- * и панели навигации; до замера — 100dvh.
- */
-.screen {
-  height: 100dvh;
-  height: var(--app-h, 100dvh);
-  overflow: hidden;
-  background: var(--c-bg);
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
-    env(safe-area-inset-left);
-  box-sizing: border-box;
 }
 
 /* Пробник env(safe-area-inset-*) для раскладки (src/ui/viewport.ts). */
@@ -61,7 +45,6 @@ html.ts-game body {
   overflow: hidden;
   overscroll-behavior: none;
 }
-html.ts-game .screen,
 html.ts-game .t26-screen {
   touch-action: none;
 }
@@ -77,226 +60,13 @@ html.ts-game .t26-screen {
   margin-inline: calc(-1 * var(--c26-inset));
 }
 
-/* Поле: рамка 10px, прямые углы, сетка без зазоров; земля — заливка, след — штриховка. */
-.board-frame {
-  border: var(--frame-width) solid var(--c-frame);
-  background: var(--c-cell-empty);
-  box-sizing: border-box;
-  /* Изменения внутри поля не пересчитывают раскладку и отрисовку остальной страницы. */
-  contain: layout paint;
-}
-/* Головы и шарики — на своих слоях: их шаг не перерисовывает сетку клеток. */
-.board-piece {
-  will-change: transform;
-}
-/* Маленькие схемы в правилах: та же рамка, но тоньше. */
-.board-mini {
-  --frame-width: 3px;
-}
-.cell {
-  background: var(--c-cell-empty);
-}
-.cell-p1-land {
-  background: var(--c-p1-land);
-}
-.cell-p2-land {
-  background: var(--c-p2-land);
-}
-.cell-p1-trail {
-  background: var(--hatch-p1);
-}
-.cell-p2-trail {
-  background: var(--hatch-p2);
-}
-.cell-capture {
-  background: var(--c-capture);
-}
-
-/* Голова: квадрат 60% клетки с чёрной обводкой 2px, без свечения. */
-.head {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 60%;
-  height: 60%;
-  box-sizing: border-box;
-  border: 2px solid var(--c-head-outline);
-  color: var(--c-head-outline);
-}
-.head-p1 {
-  background: var(--c-p1-head);
-}
-.head-p2 {
-  background: var(--c-p2-head);
-}
-
-/* Шарик Solo: квадрат 70% клетки мадженты с чёрной обводкой 2px, без свечения. */
-.ball {
-  width: 70%;
-  height: 70%;
-  box-sizing: border-box;
-  background: var(--c-ball);
-  border: 2px solid var(--c-head-outline);
-}
-
-/* Жизни в HUD Solo: целая — заливка цветом земли, потерянная — только рамка. */
-.life {
-  width: 10px;
-  height: 10px;
-  box-sizing: border-box;
-  border: 2px solid var(--c-p1-land);
-}
-.life-full {
-  background: var(--c-p1-land);
-}
-
-/* Строка событий: пиксельный шрифт 10px, заглавные; длинное событие переносится, не обрезается. */
-.event-line {
-  font-family: var(--font-pixel);
-  font-size: 10px;
-  line-height: 14px;
-  text-transform: uppercase;
-}
-
-/* Кнопка 8-bit: чёрный фон, рамка 2px, прямые углы; нажатие и выбранный вариант — инверсия. */
-.btn {
-  background: var(--c-btn-bg);
-  color: var(--c-btn-fg);
-  border: 2px solid var(--c-btn-border);
-  border-radius: 0;
-  font-family: var(--font-pixel);
-}
-.btn:active:not(:disabled),
-.btn[aria-checked='true'] {
-  background: var(--c-btn-pressed-bg);
-  color: var(--c-btn-pressed-fg);
-}
-.btn:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
-/* Период мигания 8-bit (две фазы по 320 мс, без плавности). */
-:root {
-  --blink-ms: 640ms;
-}
-
-/* Угроза следу: штриховка ↔ инвертированная штриховка. Задержку ставит Board —
-   все клетки мигают в одной фазе, даже если появились в разные тики. */
-.cell-p1-trail.trail-danger {
-  animation: trail-blink var(--blink-ms) steps(1, end) infinite;
-}
-
-@keyframes trail-blink {
-  0% {
-    background: var(--hatch-p1);
-  }
-  50% {
-    background: var(--hatch-p1-inverted);
-  }
-}
-
-/* Отсчёт: рамка поля с бегущими полосами «загрузки». */
-.board-loading {
-  border-color: transparent;
-  background-image: repeating-linear-gradient(
-    to bottom,
-    var(--c-load-1) 0 5px,
-    var(--c-load-2) 5px 10px,
-    var(--c-load-3) 10px 15px,
-    var(--c-load-4) 15px 20px
-  );
-  background-origin: border-box;
-  background-clip: border-box;
-  animation: load-stripes 0.4s steps(4, end) infinite;
-}
-
-@keyframes load-stripes {
-  to {
-    background-position: 0 20px;
-  }
-}
-
-/* Отсчёт 3-2-1: крупная цифра пиксельным шрифтом, сменяется без анимации. */
-.countdown-number {
-  font-family: var(--font-pixel);
-  font-size: min(30cqw, 6rem);
-  line-height: 1;
-  color: var(--c-text);
-}
-
-/* Клетка столкновения: мигает белым/чёрным 3 раза, затем остаётся белая рамка. */
-.collision-cell {
-  box-shadow: inset 0 0 0 3px var(--c-text);
-  animation: collision-blink 320ms steps(1, end) 3;
-}
-
-@keyframes collision-blink {
-  0% {
-    background: var(--c-text);
-    box-shadow: none;
-  }
-  50% {
-    background: var(--c-bg);
-    box-shadow: none;
-  }
-}
-
-/* Удар в Solo: мигает только рамка клетки (3 раза), шарик и след под ней видны всё время;
-   затем рамка остаётся. 2px — рамка помещается в зазор между краем клетки и шариком (70%). */
-.hit-frame {
-  box-shadow: inset 0 0 0 2px var(--c-text);
-  animation: hit-frame-blink 320ms steps(1, end) 3;
-}
-
-@keyframes hit-frame-blink {
-  50% {
-    box-shadow: none;
-  }
-}
-
-/* Последние 10 секунд матча: таймер мигает дискретно. */
-.timer-final {
-  animation: timer-blink 1s steps(1, end) infinite;
-}
-
-@keyframes timer-blink {
-  50% {
-    visibility: hidden;
-  }
-}
-
-/* Курсор-блок в меню. */
-.cursor-blink {
-  animation: timer-blink 1s steps(1, end) infinite;
-}
-
-/* Видимый фокус для клавиатуры: жёлтое кольцо 2px. */
+/* Видимый фокус для клавиатуры: золотое кольцо 2px. */
 button:focus-visible {
-  outline: 2px solid var(--c-focus);
+  outline: 2px solid var(--c26-gold);
   outline-offset: 2px;
 }
 
-/* Меньше движения: без миганий и полос; угроза — статичная жёлтая рамка вокруг клеток следа. */
-@media (prefers-reduced-motion: reduce) {
-  .cell-p1-trail.trail-danger,
-  .collision-cell,
-  .hit-frame,
-  .timer-final,
-  .cursor-blink,
-  .board-loading {
-    animation: none;
-  }
-  .cell-p1-trail.trail-danger {
-    box-shadow: inset 0 0 0 2px var(--c-danger);
-  }
-  .board-loading {
-    border-color: var(--c-frame);
-    background: var(--c-cell-empty);
-  }
-}
-
-/* Поле 2026: рамка-градиент со скошенными углами (VISUAL_2026.md раздел 2 «Форма»).
+/* Поле: рамка-градиент со скошенными углами (VISUAL_2026.md раздел 2 «Форма»).
    Скос — только у рамки, ВНЕ сетки: сетка (canvas Pixi) — прямоугольник с отступом
    --c26-inset от края рамки, и ни одна игровая клетка не обрезается и не закрывается.
    Отступ ≥ скос/2 + линия рамки: угол сетки (d, d) лежит за внутренней диагональю
@@ -337,7 +107,7 @@ button:focus-visible {
 }
 
 /* «+N» над точкой захвата (VISUAL_2026.md «Эффекты»): gold, всплывает и гаснет за 800 мс.
-   Элемент создаёт и двигает рендерер 2026 по времени кадра. */
+   Элемент создаёт и двигает рендерер по времени кадра. */
 .fx-plus {
   position: absolute;
   z-index: 1;

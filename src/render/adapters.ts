@@ -1,6 +1,6 @@
 import { SOLO_DIFFICULTY, difficultyOf, type Ball, type SoloEvent, type SoloState } from '../engine/solo'
-import type { Cell, Direction, GameEvent, GameState, Player, PlayerId, Pos } from '../engine/types'
-import type { BallView, BoardVariant, RenderSnapshot, SnakeView } from './types'
+import type { GameEvent, GameState, Player, PlayerId, Pos } from '../engine/types'
+import type { BallView, RenderSnapshot, SnakeView } from './types'
 
 const samePos = (a: Pos, b: Pos) => a.x === b.x && a.y === b.y
 
@@ -21,7 +21,7 @@ function snakeView(player: Player, moved: { from: Pos; to: Pos } | undefined): S
   }
 }
 
-/** Кадр Duel: обе змейки (BLUE, затем RED — RED рисуется сверху, как в 1986). */
+/** Кадр Duel: обе змейки (BLUE, затем RED — RED рисуется сверху). */
 export function snapshotFromDuel(state: GameState, events: readonly GameEvent[] = []): RenderSnapshot {
   const moved = (id: PlayerId) => {
     const e = events.find((ev) => ev.type === 'MOVED' && ev.player === id)
@@ -59,29 +59,5 @@ export function snapshotFromSolo(state: SoloState, events: readonly SoloEvent[] 
     balls: ballViews(state.balls, events),
     // Easy: шарики ходят через тик (SOLO_RULES v0.3, раздел 13).
     ballSpan: SOLO_DIFFICULTY[difficultyOf(state)].ballStepEvery,
-  }
-}
-
-/** Неподвижная схема (HOW TO PLAY): клетки, головы и шарики без движения. */
-export function staticSnapshot(
-  variant: BoardVariant,
-  board: readonly (readonly Cell[])[],
-  heads: readonly { id: PlayerId; pos: Pos; direction: Direction }[],
-  balls: readonly Pos[] = []
-): RenderSnapshot {
-  return {
-    variant,
-    cols: board[0].length,
-    rows: board.length,
-    board,
-    snakes: heads.map(({ id, pos, direction }) => ({
-      id,
-      trail: [],
-      head: pos,
-      prevHead: pos,
-      direction,
-      alive: true,
-    })),
-    balls: balls.map((pos) => ({ pos, prev: pos })),
   }
 }

@@ -24,7 +24,7 @@ export interface BallView {
 
 /**
  * Нейтральное описание кадра поля. Рендерер не знает правил: только клетки, змейки и
- * шарики, плюс оформление, которое задаёт экран (вспышка захвата, угроза, клетка удара).
+ * шарики, плюс оформление, которое задаёт экран (угроза, клетка удара).
  */
 export interface RenderSnapshot {
   variant: BoardVariant
@@ -34,16 +34,10 @@ export interface RenderSnapshot {
   board: readonly (readonly Cell[])[]
   snakes: readonly SnakeView[]
   balls: readonly BallView[]
-  /** Клетки, захваченные в последнем тике (ключ y*cols+x → захватчик). */
-  flash?: ReadonlyMap<number, PlayerId> | null
   /** След человека под угрозой. */
   danger?: boolean
   /** Клетки столкновения / удара. */
   highlight?: readonly Pos[]
-  /** 'fill' — мигает вся клетка (конец Duel), 'frame' — только рамка (удар в Solo). */
-  highlightStyle?: 'fill' | 'frame'
-  /** Идёт отсчёт 3-2-1. */
-  loading?: boolean
   /** Шаг шарика длится столько тиков (Solo Easy — 2): отрисовка растягивает его на все. */
   ballSpan?: number
   /** Игра стоит (отсчёт, пауза, удар, уровень): шарики — в своих клетках, без интерполяции. */

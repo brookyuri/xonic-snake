@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, it, expect } from 'vitest'
-import { describeSoloTick, levelIntro, progressLabel, soloEndReason } from '../soloText'
+import { describeSoloTick, levelIntro, soloEndReason } from '../soloText'
 import { loadSettings, modeDifficulty, withModeDifficulty } from '../settings'
 import type { SoloEvent } from '../../engine/solo'
 
@@ -18,11 +18,8 @@ describe('Solo event line', () => {
     ])
   })
 
-  it('level intro and progress', () => {
+  it('level intro', () => {
     expect(levelIntro(2)).toBe('Level 2 — 3 balls')
-    expect(progressLabel({ progress: 0.4259 })).toBe('42%/75%')
-    // 74.9% не показывается как 75%.
-    expect(progressLabel({ progress: 0.749 })).toBe('74%/75%')
   })
 
   it('end reason from the last life lost', () => {

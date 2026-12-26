@@ -20,27 +20,8 @@ export function contrast(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05)
 }
 
-describe('8-bit theme contrast (WCAG AA ≥ 4.5:1)', () => {
-  const bg = token('c-bg')
-  const textTokens = ['c-text', 'c-text-2', 'c-hud-blue', 'c-hud-timer', 'c-hud-red', 'c-danger', 'c-btn-fg', 'c-ball']
-
-  it.each(textTokens)('--%s on the black background', (name) => {
-    expect(contrast(token(name), bg)).toBeGreaterThanOrEqual(4.5)
-  })
-
-  it('pressed / selected button: dark text on the light fill', () => {
-    expect(contrast(token('c-btn-pressed-fg'), token('c-btn-pressed-bg'))).toBeGreaterThanOrEqual(4.5)
-  })
-
-  it('reports the values', () => {
-    const rows = [...textTokens.map((n) => [n, token(n), contrast(token(n), bg)] as const)]
-    rows.push(['c-btn-pressed-fg on pressed-bg', token('c-btn-pressed-fg'), contrast(token('c-btn-pressed-fg'), token('c-btn-pressed-bg'))])
-    console.log(rows.map(([n, hex, c]) => `${n} ${hex}: ${c.toFixed(2)}:1`).join('\n'))
-  })
-})
-
-describe('2026 theme contrast (WCAG AA ≥ 4.5:1)', () => {
-  // Цвета текста темы 2026 — на фоне экрана и на заливке панелей (текст стоит и там, и там).
+describe('text contrast (WCAG AA ≥ 4.5:1)', () => {
+  // Цвета текста — на фоне экрана и на заливке панелей (текст стоит и там, и там).
   const textTokens = ['c26-text', 'c26-text-muted', 'c26-cyan', 'c26-cyan-soft', 'c26-magenta-soft', 'c26-gold', 'c26-red', 'c26-magenta', 'c26-slogan', 'c26-logo-snake']
   const backgrounds = ['c26-bg', 'c26-panel', 'c26-panel-2']
 

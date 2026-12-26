@@ -1,7 +1,6 @@
 import { afterEach, describe, it, expect, vi } from 'vitest'
 import {
   exportStats,
-  formatSoloStatsLine,
   loadGames,
   loadAllSoloStats,
   loadSoloStats,
@@ -41,7 +40,6 @@ describe('Solo stats (ts_solo)', () => {
     expect(recordSoloGame(solo(120, 3))).toEqual({ previousBest: 300, newBest: false })
     expect(recordSoloGame(solo(300, 2))).toEqual({ previousBest: 300, newBest: false })
     expect(loadSoloStats()).toEqual({ gamesPlayed: 3, bestScore: 300, bestLevel: 3 })
-    expect(formatSoloStatsLine(loadSoloStats())).toBe('Played 3 · Best 300 · Level 3')
     // Duel-сводка не тронута.
     expect(loadStats().gamesPlayed).toBe(0)
   })

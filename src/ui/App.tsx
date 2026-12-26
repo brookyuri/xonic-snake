@@ -55,7 +55,7 @@ export function App() {
   return (
     <>
       {renderScreen()}
-      <Toast toast={toast} onClose={closeToast} theme="2026" />
+      <Toast toast={toast} onClose={closeToast} />
     </>
   )
 
@@ -64,7 +64,6 @@ export function App() {
       return (
         <HowToScreen
           mode={settings.mode}
-          theme="2026"
           doneLabel={firstVisit ? "GOT IT — LET'S PLAY" : 'BACK'}
           onDone={() => {
             writeJSON(SEEN_RULES_KEY, true)
