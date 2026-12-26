@@ -11,6 +11,9 @@ import { BallSvg, SnakeSvg } from './SnakeSvg'
 interface Props {
   settings: Settings
   onSettingsChange: (settings: Settings) => void
+  /** Фактический уровень эффектов (мог снизиться сам) и ручной выбор. */
+  effects: EffectsLevel
+  onEffectsChange: (level: EffectsLevel) => void
   onPlay: () => void
   onHowTo: () => void
 }
@@ -137,7 +140,7 @@ function StatRow({ label, value }: { label: string; value: ReactNode }) {
 }
 
 /** Меню темы 2026 (VISUAL_2026.md раздел 4 «Меню»). */
-export function Menu2026({ settings, onSettingsChange, onPlay, onHowTo }: Props) {
+export function Menu2026({ settings, onSettingsChange, effects, onEffectsChange, onPlay, onHowTo }: Props) {
   const [stats] = useState(loadStats)
   const [soloAll] = useState(loadAllSoloStats)
   // Карточка — рекорды выбранной сложности Solo (SOLO_RULES v0.3, раздел 13).
@@ -273,7 +276,7 @@ export function Menu2026({ settings, onSettingsChange, onPlay, onHowTo }: Props)
           <Sheet title="SETTINGS" onClose={() => setSheet(null)}>
             <div className="flex items-center justify-between">
               <span className="t26-label">Effects</span>
-              <EffectsSwitch value={settings.effects} onChange={(effects) => set({ effects })} />
+              <EffectsSwitch value={effects} onChange={onEffectsChange} />
             </div>
             <p className="mt-3 text-sm text-[var(--c26-text-muted)]">Animations follow your system “reduce motion” setting.</p>
             {exportButton}

@@ -72,6 +72,8 @@ export interface BoardRenderer {
   /** На каждом кадре rAF; alpha — доля прошедшего тика 0..1 (для плавного движения). */
   frame(alpha: number): void
   resize(sizePx: number): void
+  /** Сменить уровень эффектов на ходу: то же поле, партия не прерывается. */
+  setEffects?(level: EffectsLevel): void
   destroy(): void
   /** WebGL: колбэк на потерю контекста (вызывается один раз, после — только пересоздание). */
   onContextLost?(callback: () => void): void

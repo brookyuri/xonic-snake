@@ -1,4 +1,5 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useState } from 'react'
+import { AutoEffects } from './autoEffects'
 import { GameScreen } from './GameScreen'
 import { HowToScreen } from './HowToScreen'
 import { Menu2026 } from '../ui26/Menu2026'
@@ -19,9 +20,17 @@ export function App() {
   )
   const [firstVisit, setFirstVisit] = useState(() => !readJSON(SEEN_RULES_KEY, false))
   const [settings, setSettings] = useState<Settings>(loadSettings)
+  // Эффекты: выбранный уровень — в настройках, автоматическое снижение — только до перезагрузки.
+  const [auto] = useState(() => new AutoEffects())
+  const [effects, setEffects] = useState(settings.effects)
   const changeSettings = (next: Settings) => {
     setSettings(next)
     saveSettings(next)
+  }
+  const chooseEffects = (level: Settings['effects']) => {
+    auto.clear()
+    setEffects(level)
+    changeSettings({ ...settings, effects: level })
   }
   // Запасное поле 1986 — до перезагрузки, в настройки не пишется.
   const [theme, setTheme] = useState<Theme>('2026')
@@ -43,21 +52,23 @@ export function App() {
     setToast({ id: Date.now(), text: "Classic mode — your device doesn't support 2026 graphics" })
   }, [])
 
-  // VISUAL_2026.md раздел 5: тики опаздывают — один раз за сессию предложить 1986. Кнопка
-  // переключает сразу, прямо в партии: поле пересоздаётся, игра идёт дальше.
-  const offeredClassic = useRef(false)
-  const offerClassic = useCallback(() => {
-    if (offeredClassic.current) return
-    offeredClassic.current = true
+  // VISUAL_2026.md раздел 5: тики опаздывают — эффекты снижаются сами, прямо в партии.
+  const selected = settings.effects
+  const reduceEffects = useCallback(() => {
+    if (!auto.reduce(selected)) return
+    setEffects(auto.level(selected))
     setToast({
       id: Date.now(),
-      text: 'Switch to Classic 1986 for smoother play?',
+      text: 'Effects reduced for smoother play',
       action: {
-        label: 'SWITCH',
-        onClick: () => setTheme('1986'),
+        label: 'UNDO',
+        onClick: () => {
+          auto.clear()
+          setEffects(auto.level(selected))
+        },
       },
     })
-  }, [])
+  }, [auto, selected])
 
   return (
     <>
@@ -83,15 +94,17 @@ export function App() {
     }
     if (screen === 'game') {
       return settings.mode === 'solo' ? (
-        <SoloScreen settings={settings} theme={theme} effects={settings.effects} onMenu={() => setScreen('menu')} onRendererFallback={fallbackTo1986} onSlowRenderer={offerClassic} />
+        <SoloScreen settings={settings} theme={theme} effects={effects} onMenu={() => setScreen('menu')} onRendererFallback={fallbackTo1986} onLateTicks={reduceEffects} />
       ) : (
-        <GameScreen settings={settings} theme={theme} effects={settings.effects} onMenu={() => setScreen('menu')} onRendererFallback={fallbackTo1986} onSlowRenderer={offerClassic} />
+        <GameScreen settings={settings} theme={theme} effects={effects} onMenu={() => setScreen('menu')} onRendererFallback={fallbackTo1986} onLateTicks={reduceEffects} />
       )
     }
     return (
       <Menu2026
         settings={settings}
         onSettingsChange={changeSettings}
+        effects={effects}
+        onEffectsChange={chooseEffects}
         onPlay={() => setScreen('game')}
         onHowTo={() => setScreen('howto')}
       />

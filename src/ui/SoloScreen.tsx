@@ -38,25 +38,25 @@ interface Props {
   onMenu: () => void
   /** Поле 2026 не поднялось — App переключает на 1986 и показывает тост. */
   onRendererFallback: (error: unknown) => void
-  /** Тики опаздывают на теме 2026 — App предлагает перейти на 1986. */
-  onSlowRenderer: () => void
+  /** Тики опаздывают — App снижает эффекты. */
+  onLateTicks: () => void
 }
 
 /** Экран Solo. Каждая партия — отдельный SoloMatch с новым key: рестарт сбрасывает всё. */
-export function SoloScreen({ settings, theme, effects, onMenu, onRendererFallback, onSlowRenderer }: Props) {
+export function SoloScreen({ settings, theme, effects, onMenu, onRendererFallback, onLateTicks }: Props) {
   const [matchId, setMatchId] = useState(0)
   const restart = useCallback((afterFinishedGame: boolean) => {
     if (afterFinishedGame) markLastGameRematch()
     setMatchId((id) => id + 1)
   }, [])
-  return <SoloMatch key={matchId} settings={settings} theme={theme} effects={effects} onMenu={onMenu} onRestart={restart} onRendererFallback={onRendererFallback} onSlowRenderer={onSlowRenderer} />
+  return <SoloMatch key={matchId} settings={settings} theme={theme} effects={effects} onMenu={onMenu} onRestart={restart} onRendererFallback={onRendererFallback} onLateTicks={onLateTicks} />
 }
 
 interface MatchProps extends Props {
   onRestart: (afterFinishedGame: boolean) => void
 }
 
-function SoloMatch({ settings, theme, effects, onMenu, onRestart, onRendererFallback, onSlowRenderer }: MatchProps) {
+function SoloMatch({ settings, theme, effects, onMenu, onRestart, onRendererFallback, onLateTicks }: MatchProps) {
   const tickMs = SPEEDS[settings.speed]
   const [controller] = useState(
     () => new SoloMatchController({ tickMs, seed: randomSeed(), difficulty: settings.soloDifficulty })
@@ -157,13 +157,13 @@ function SoloMatch({ settings, theme, effects, onMenu, onRestart, onRendererFall
     ;(window as { __tsMatch?: unknown }).__tsMatch = controller
   }, [controller])
 
-  // Каждый тик: опоздания (VISUAL_2026.md раздел 5 — тост «перейти на 1986») и ?perf —
+  // Каждый тик: опоздания (VISUAL_2026.md раздел 5 — снижение эффектов) и ?perf —
   // сколько прошло от начала тика до коммита DOM.
   useLayoutEffect(() => {
     if (ticks === 0) return
     const counted = lateTicks.tick(snap.lastTickAt)
     if (phase !== 'RUNNING') lateTicks.pause()
-    if (theme === '2026' && lateTicks.shouldOffer()) onSlowRenderer()
+    if (lateTicks.shouldReduce()) onLateTicks()
     perfSamples?.push({
       tick: ticks,
       at: snap.lastTickAt,

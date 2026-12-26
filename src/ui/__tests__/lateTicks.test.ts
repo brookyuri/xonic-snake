@@ -10,30 +10,30 @@ function run(m: LateTickMonitor, n: number, at: number, dt: number): number {
 }
 
 describe('LateTickMonitor', () => {
-  it('on time: never offers 1986', () => {
+  it('on time: never asks to reduce effects', () => {
     const m = new LateTickMonitor(TICK)
     run(m, 200, 0, TICK)
     expect(m.intervals).toBe(199)
     expect(m.late).toBe(0)
-    expect(m.shouldOffer()).toBe(false)
+    expect(m.shouldReduce()).toBe(false)
   })
 
   it('waits for 30 intervals even if every tick is late', () => {
     const m = new LateTickMonitor(TICK)
     run(m, 30, 0, 300) // 29 интервалов
-    expect(m.shouldOffer()).toBe(false)
+    expect(m.shouldReduce()).toBe(false)
     m.tick(30 * 300)
     expect(m.intervals).toBe(30)
-    expect(m.shouldOffer()).toBe(true)
+    expect(m.shouldReduce()).toBe(true)
   })
 
-  it('more than 10% late → offers exactly once', () => {
+  it('more than 10% late → reports exactly once', () => {
     const m = new LateTickMonitor(TICK)
     let t = run(m, 28, 0, TICK) // 27 вовремя
     for (let i = 0; i < 4; i++) m.tick((t += 300)) // 4 опоздавших: 4/31 ≈ 13%
     expect(m.late).toBe(4)
-    expect(m.shouldOffer()).toBe(true)
-    expect(m.shouldOffer()).toBe(false)
+    expect(m.shouldReduce()).toBe(true)
+    expect(m.shouldReduce()).toBe(false)
   })
 
   it('exactly 10% is not enough', () => {
@@ -42,7 +42,7 @@ describe('LateTickMonitor', () => {
     for (let i = 0; i < 3; i++) m.tick((t += 271)) // 3 из 30 = 10%
     expect(m.intervals).toBe(30)
     expect(m.late).toBe(3)
-    expect(m.shouldOffer()).toBe(false)
+    expect(m.shouldReduce()).toBe(false)
   })
 
   it('a break (countdown, pause, lost life) is not a late tick', () => {

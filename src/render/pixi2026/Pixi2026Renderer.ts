@@ -1,6 +1,6 @@
 import { autoDetectRenderer, Container, Graphics, RenderTexture, Sprite, Texture, type Renderer } from 'pixi.js'
 import type { Owner, PlayerId } from '../../engine/types'
-import type { BoardRenderer, BoardVariant, MountOptions, RenderEvent, RenderSnapshot } from '../types'
+import type { BoardRenderer, BoardVariant, EffectsLevel, MountOptions, RenderEvent, RenderSnapshot } from '../types'
 import { LAND } from './palette'
 import { BallSprites } from './balls'
 import { Effects } from './effects'
@@ -93,18 +93,14 @@ export class Pixi2026Renderer implements BoardRenderer {
   }
 
   async mount(el: HTMLElement, opts: MountOptions): Promise<void> {
-    const lite = opts.effects === 'lite'
-    this.lite = lite
-    this.res = Math.min(window.devicePixelRatio || 1, lite ? LITE_MAX_RES : MAX_RES)
     this.size = opts.sizePx
     this.cols = opts.cols
     this.rows = opts.rows
     this.reducedMotion = opts.reducedMotion
     this.balls = new BallSprites(this.reducedMotion)
-    this.balls.lite = lite
     this.ballLayer.addChild(this.balls.container)
     this.effects = new Effects(this.reducedMotion)
-    this.effects.lite = lite
+    this.applyLevel(opts.effects)
     this.effects.mountLabels(el)
     // Волна захвата — над землёй, под змеями; частицы и ударные волны — поверх всего.
     this.stage.addChildAt(this.effects.under, this.stage.getChildIndex(this.landSprite) + 1)
@@ -385,10 +381,27 @@ export class Pixi2026Renderer implements BoardRenderer {
     this.renderer.render({ container: this.stage })
   }
 
+  private applyLevel(level: EffectsLevel): void {
+    this.lite = level === 'lite'
+    this.res = Math.min(window.devicePixelRatio || 1, this.lite ? LITE_MAX_RES : MAX_RES)
+    this.balls!.lite = this.effects!.lite = this.lite
+  }
+
+  setEffects(level: EffectsLevel): void {
+    if (!this.renderer || this.lite === (level === 'lite')) return
+    this.applyLevel(level)
+    this.relayout()
+  }
+
   resize(sizePx: number): void {
     if (!this.renderer || sizePx === this.size || sizePx <= 0) return
     this.size = sizePx
-    this.renderer.resize(sizePx, sizePx, this.res)
+    this.relayout()
+  }
+
+  /** Новый размер или чёткость: холст, текстуры и земля — заново, кадр — тот же. */
+  private relayout(): void {
+    this.renderer!.resize(this.size, this.size, this.res)
     if (this.snapshot) {
       this.layout(this.snapshot)
       this.update(this.snapshot, [])

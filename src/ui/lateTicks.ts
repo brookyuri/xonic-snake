@@ -1,6 +1,6 @@
 import { LATE_FACTOR } from './perf'
 
-/** VISUAL_2026.md раздел 5: после 30 тиков, если опоздавших больше 10%, — предложить 1986. */
+/** VISUAL_2026.md раздел 5: после 30 тиков, если опоздавших больше 10%, — снизить эффекты. */
 export const LATE_MIN_TICKS = 30
 export const LATE_MAX_SHARE = 0.1
 
@@ -11,7 +11,7 @@ export const LATE_MAX_SHARE = 0.1
  */
 export class LateTickMonitor {
   private last: number | null = null
-  private offered = false
+  private reported = false
   intervals = 0
   late = 0
 
@@ -33,10 +33,10 @@ export class LateTickMonitor {
     this.last = null
   }
 
-  /** Пора предложить тему 1986 — ровно один раз за партию. */
-  shouldOffer(): boolean {
-    if (this.offered || this.intervals < LATE_MIN_TICKS || this.late / this.intervals <= LATE_MAX_SHARE) return false
-    this.offered = true
+  /** Пора снизить эффекты — ровно один раз за партию. */
+  shouldReduce(): boolean {
+    if (this.reported || this.intervals < LATE_MIN_TICKS || this.late / this.intervals <= LATE_MAX_SHARE) return false
+    this.reported = true
     return true
   }
 }

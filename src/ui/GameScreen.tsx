@@ -54,25 +54,25 @@ interface Props {
   onMenu: () => void
   /** Поле 2026 не поднялось — App переключает на 1986 и показывает тост. */
   onRendererFallback: (error: unknown) => void
-  /** Тики опаздывают на теме 2026 — App предлагает перейти на 1986. */
-  onSlowRenderer: () => void
+  /** Тики опаздывают — App снижает эффекты. */
+  onLateTicks: () => void
 }
 
 /** Экран игры. Каждый матч — отдельный Match с новым key: рестарт сбрасывает всё. */
-export function GameScreen({ settings, theme, effects, onMenu, onRendererFallback, onSlowRenderer }: Props) {
+export function GameScreen({ settings, theme, effects, onMenu, onRendererFallback, onLateTicks }: Props) {
   const [matchId, setMatchId] = useState(0)
   const restart = useCallback((afterFinishedGame: boolean) => {
     if (afterFinishedGame) markLastGameRematch()
     setMatchId((id) => id + 1)
   }, [])
-  return <Match key={matchId} settings={settings} theme={theme} effects={effects} onMenu={onMenu} onRestart={restart} onRendererFallback={onRendererFallback} onSlowRenderer={onSlowRenderer} />
+  return <Match key={matchId} settings={settings} theme={theme} effects={effects} onMenu={onMenu} onRestart={restart} onRendererFallback={onRendererFallback} onLateTicks={onLateTicks} />
 }
 
 interface MatchProps extends Props {
   onRestart: (afterFinishedGame: boolean) => void
 }
 
-function Match({ settings, theme, effects, onMenu, onRestart, onRendererFallback, onSlowRenderer }: MatchProps) {
+function Match({ settings, theme, effects, onMenu, onRestart, onRendererFallback, onLateTicks }: MatchProps) {
   const tickMs = SPEEDS[settings.speed]
   const [controller] = useState(
     () =>
@@ -168,13 +168,13 @@ function Match({ settings, theme, effects, onMenu, onRestart, onRendererFallback
     return () => clearTimeout(id)
   }, [controller, phase, ticks])
 
-  // Каждый тик: опоздания (VISUAL_2026.md раздел 5 — тост «перейти на 1986») и ?perf —
+  // Каждый тик: опоздания (VISUAL_2026.md раздел 5 — снижение эффектов) и ?perf —
   // сколько прошло от начала тика до коммита DOM.
   useLayoutEffect(() => {
     if (ticks === 0) return
     const counted = lateTicks.tick(snap.lastTickAt)
     if (phase !== 'RUNNING') lateTicks.pause()
-    if (theme === '2026' && lateTicks.shouldOffer()) onSlowRenderer()
+    if (lateTicks.shouldReduce()) onLateTicks()
     perfSamples?.push({
       tick: ticks,
       at: snap.lastTickAt,

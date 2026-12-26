@@ -94,6 +94,8 @@ export function BoardView({
 
     const start = (r: BoardRenderer) => {
       mounted = r
+      // Уровень мог смениться, пока рендерер поднимался.
+      r.setEffects?.(latest.current.effects)
       // Только dev-сборка: рендерер для автоматических проверок в браузере.
       if (import.meta.env.DEV && theme !== '1986') (window as { __tsRenderer?: unknown }).__tsRenderer = r
       renderer.current = r
@@ -216,6 +218,11 @@ export function BoardView({
     renderer.current?.update(snapshot, fresh ? events : [])
     gate.invalidate()
   }, [snapshot]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useLayoutEffect(() => {
+    renderer.current?.setEffects?.(effects)
+    gate.invalidate()
+  }, [gate, effects])
 
   const paused = timing?.paused ?? false
   useLayoutEffect(() => gate.setPaused(paused, performance.now()), [gate, paused])
