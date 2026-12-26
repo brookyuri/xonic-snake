@@ -94,6 +94,14 @@ export class Effects {
     for (const t of this.coverCache.values()) t.destroy(false)
     this.coverCache.clear()
     this.cols = cols
+    // Волна прежнего размера обрывается; спрайты пула не должны держать уничтоженные текстуры:
+    // прозрачные тоже проходят отрисовку, и каждый кадр после смены размера падал бы.
+    for (const w of this.wave) this.waveFree.push(w.sprite)
+    this.wave = []
+    for (const sprite of this.waveFree) {
+      sprite.alpha = 0
+      sprite.texture = Texture.EMPTY
+    }
     if (this.flash) for (const t of Object.values(this.flash)) t.destroy(true)
     this.flash = { P1: flashTexture(cell, 'P1', res), P2: flashTexture(cell, 'P2', res) }
     for (const t of this.shapes) t.destroy(true)
