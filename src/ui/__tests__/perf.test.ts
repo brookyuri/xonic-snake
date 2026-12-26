@@ -78,6 +78,26 @@ describe('summarizeFrames', () => {
   })
 })
 
+describe('createFrameRecorder: pause', () => {
+  it('time on pause does not lower the FPS, its frames are not counted', () => {
+    const r = createFrameRecorder()
+    let t = 0
+    const play = () => {
+      for (let i = 0; i < 360; i++) r.record(1, (t += 20))
+    }
+    play()
+    r.record(9, (t += 16), undefined, true)
+    t += 30_000
+    play()
+    const s = r.summary()
+    expect(s.frames).toBe(720)
+    expect(s.fpsAvg).toBe(50)
+    expect(s.fpsMin5s).toBe(50)
+    expect(s.fps).toBe(50)
+    expect(s.frameMax).toBe(1)
+  })
+})
+
 describe('perfReport', () => {
   it('has theme, fps avg/min over 5 s, frameAvg, frameP95 and device', () => {
     ;(globalThis as { navigator?: unknown }).navigator ??= { userAgent: 'test' }

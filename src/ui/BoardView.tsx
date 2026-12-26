@@ -3,7 +3,7 @@ import { tickAlpha } from '../game/match'
 import { createBoardRenderer, GraphicsLostError, type Theme } from '../render/createRenderer'
 import { Dom8bitRenderer } from '../render/dom8bit'
 import type { BoardRenderer, RenderEvent, RenderSnapshot } from '../render/types'
-import { nextHalfRate } from './drawBudget'
+import { nextHalfRate, PauseGate } from './drawBudget'
 import { GraphicsGuard } from './graphicsGuard'
 import { prefersReducedMotion } from './matchHooks'
 import type { MotionSample } from './motion'
@@ -13,6 +13,8 @@ export interface TickTiming {
   at: number
   tickMs: number
   running: boolean
+  /** Фаза PAUSED: поле перестаёт рисоваться (PauseGate). */
+  paused: boolean
 }
 
 interface Props {
@@ -30,7 +32,7 @@ interface Props {
   /** WebGL-контекст поля потерян: экран ставит игру на паузу. */
   onGraphicsLost?: () => void
   /** ?perf: сколько занял frame() рендерера на этом кадре и какое положение нарисовано. */
-  onFrame?: (ms: number, now: number, motion?: MotionSample) => void
+  onFrame?: (ms: number, now: number, motion?: MotionSample, paused?: boolean) => void
   className?: string
   style?: CSSProperties
   onPointerDown?: PointerEventHandler<HTMLDivElement>
@@ -71,6 +73,7 @@ export function BoardView({
   const hostRef = useRef<HTMLDivElement>(null)
   const renderer = useRef<BoardRenderer | null>(null)
   const lastTick = useRef(tick)
+  const [gate] = useState(() => new PauseGate())
   const latest = useRef({ snapshot, tick, timing, onFallback, onGraphicsLost, onFrame })
   latest.current = { snapshot, tick, timing, onFallback, onGraphicsLost, onFrame }
   // Поле 2026 пересоздаётся после потери WebGL-контекста — поверх него «Restoring graphics…».
@@ -94,6 +97,7 @@ export function BoardView({
       renderer.current = r
       lastTick.current = latest.current.tick
       r.update(latest.current.snapshot, [])
+      gate.invalidate()
       if (!animated) return
       // Бюджет на слабых устройствах (VISUAL_2026.md раздел 5 — тики важнее кадров): если
       // frame() в среднем дорогой, рисуем через кадр (~30 FPS, пороги — nextHalfRate).
@@ -107,6 +111,7 @@ export function BoardView({
         const t = latest.current.timing
         odd = !odd
         if (half && odd) return
+        if (!gate.shouldDraw(time)) return
         const alpha = t && !reduced ? tickAlpha(time, t.at, t.tickMs, t.running) : 1
         r.frame(alpha)
         const ms = performance.now() - started
@@ -114,7 +119,7 @@ export function BoardView({
         half = nextHalfRate(half, avg)
         const { onFrame, tick } = latest.current
         // Без интерполяции (1986, reduced motion) равномерность не измеряется.
-        if (onFrame) onFrame(ms, time, theme !== '1986' && !reduced ? { at: time, tick, alpha, running: t?.running ?? false } : undefined)
+        if (onFrame) onFrame(ms, time, theme !== '1986' && !reduced ? { at: time, tick, alpha, running: t?.running ?? false } : undefined, t?.paused)
       })
     }
 
@@ -188,7 +193,10 @@ export function BoardView({
       })
     }
 
-    const resize = new ResizeObserver(() => renderer.current?.resize(contentSize(el)))
+    const resize = new ResizeObserver(() => {
+      renderer.current?.resize(contentSize(el))
+      gate.invalidate()
+    })
     resize.observe(el)
     return () => {
       disposed = true
@@ -204,7 +212,11 @@ export function BoardView({
     const fresh = tick !== lastTick.current
     lastTick.current = tick
     renderer.current?.update(snapshot, fresh ? events : [])
+    gate.invalidate()
   }, [snapshot]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const paused = timing?.paused ?? false
+  useLayoutEffect(() => gate.setPaused(paused, performance.now()), [gate, paused])
 
   const frame = theme === '1986' ? `board-frame ${snapshot.loading ? 'board-loading' : ''}` : 'board-2026'
   return (

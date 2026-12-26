@@ -31,8 +31,8 @@ export interface PerfSummary {
 declare global {
   interface Window {
     __tsPerf?: TickSample[]
-    /** ?perf: кадры [длительность frame() рендерера, мс; момент кадра]. */
-    __tsFrames?: [number, number][]
+    /** ?perf: кадры [длительность frame() рендерера, мс; момент кадра; первый ли после паузы]. */
+    __tsFrames?: FrameSample[]
     /** ?perf: положение на каждом нарисованном кадре. */
     __tsMotion?: MotionSample[]
     /** ?perf, тема 2026: живые рендереры Pixi, текстуры поля и текстуры в GPU. */
@@ -86,8 +86,12 @@ export interface FrameSummary {
   frameMax: number
 }
 
+/** [frame() рендерера, мс; момент кадра; true — первый кадр после паузы]. */
+export type FrameSample = readonly [ms: number, at: number, afterPause?: boolean]
+
 export interface FrameRecorder {
-  record(ms: number, now: number, motion?: MotionSample): void
+  /** paused — кадр на паузе: в FPS и время frame() не входит. */
+  record(ms: number, now: number, motion?: MotionSample, paused?: boolean): void
   summary(): FrameSummary
   /** Равномерность движения; null — не измерялась (1986, reduced motion). */
   motion(tickMs: number): MotionSummary | null
@@ -96,14 +100,25 @@ export interface FrameRecorder {
 /** Длина окна для «худших» FPS. */
 export const FPS_WINDOW_MS = 5000
 
-/** Сводка кадров: FPS (среднее и минимум по 5-секундным окнам) и время frame(). Чистая функция. */
-export function summarizeFrames(samples: readonly (readonly [number, number])[], now = samples.length ? samples[samples.length - 1][1] : 0): FrameSummary {
+/**
+ * Сводка кадров: FPS (среднее и минимум по 5-секундным окнам) и время frame(). Чистая функция.
+ * Время на паузе вырезано: на ней поле не рисуется, и это не низкий FPS.
+ */
+export function summarizeFrames(samples: readonly FrameSample[]): FrameSummary {
   const n = samples.length
   if (n === 0) return { frames: 0, fps: 0, fpsAvg: 0, fpsMin5s: 0, frameAvg: 0, frameP95: 0, frameMax: 0 }
-  const times = samples.map((s) => s[1])
+  let pauses = 0
+  let pausedMs = 0
+  const times = samples.map(([, at, afterPause], i) => {
+    if (afterPause && i > 0) {
+      pauses++
+      pausedMs += at - samples[i - 1][1]
+    }
+    return at - pausedMs
+  })
   const ms = samples.map((s) => s[0]).sort((a, b) => a - b)
   const span = times[n - 1] - times[0]
-  const fpsAvg = span > 0 ? ((n - 1) * 1000) / span : 0
+  const fpsAvg = span > 0 ? ((n - 1 - pauses) * 1000) / span : 0
   let fpsMin5s = Infinity
   for (let from = times[0], i = 0; from + FPS_WINDOW_MS <= times[n - 1]; from += FPS_WINDOW_MS) {
     let count = 0
@@ -115,7 +130,7 @@ export function summarizeFrames(samples: readonly (readonly [number, number])[],
   }
   return {
     frames: n,
-    fps: times.filter((t) => t > now - 1000).length,
+    fps: times.filter((t) => t > times[n - 1] - 1000).length,
     fpsAvg: round1(fpsAvg),
     fpsMin5s: round1(Number.isFinite(fpsMin5s) ? fpsMin5s : fpsAvg),
     frameAvg: round1(ms.reduce((a, b) => a + b, 0) / n),
@@ -126,16 +141,18 @@ export function summarizeFrames(samples: readonly (readonly [number, number])[],
 
 /** Кадры рендерера (?perf). Панель берёт сводку раз в тик — сортировка там дешевле, чем на кадре. */
 export function createFrameRecorder(): FrameRecorder {
-  const samples: [number, number][] = []
+  const samples: FrameSample[] = []
+  let afterPause = false
   const moves: MotionSample[] = []
   if (perfEnabled) {
     window.__tsFrames = samples
     window.__tsMotion = moves
   }
   return {
-    record(ms, now, motion) {
-      samples.push([ms, now])
+    record(ms, now, motion, paused = false) {
       if (motion) moves.push(motion)
+      if (!paused) samples.push(afterPause ? [ms, now, true] : [ms, now])
+      afterPause = paused
     },
     summary: () => summarizeFrames(samples),
     motion: (tickMs) => summarizeMotion(moves, tickMs),

@@ -290,7 +290,7 @@ function SoloMatch({ settings, onMenu, onRestart, onRendererFallback, onSlowRend
             snapshot={boardSnapshot}
             events={events}
             tick={ticks}
-            timing={{ at: snap.tickAnchorAt, tickMs, running: phase === 'RUNNING' }}
+            timing={{ at: snap.tickAnchorAt, tickMs, running: phase === 'RUNNING', paused: phase === 'PAUSED' }}
             onFallback={onRendererFallback}
             onGraphicsLost={() => controller.pause()}
             onFrame={frames?.record}
