@@ -24,8 +24,8 @@ interface Props {
   tick?: number
   timing?: TickTiming
   /**
-   * restoring — WebGL-контекст потерян, поле поднимается заново; failed — не поднялось (нет
-   * WebGL и Canvas, чанк не загрузился, контекст не вернулся за 3 с); ok — снова рисуется.
+   * ok — поле рисуется (первый запуск, восстановление или RESTART); restoring — WebGL-контекст потерян, поле поднимается заново; failed — не поднялось (нет
+   * WebGL и Canvas, чанк не загрузился, контекст не вернулся за 3 с).
    */
   onGraphics?: (status: GraphicsStatus) => void
   /** Сколько раз нажали RESTART GRAPHICS: новое число — новая попытка. */
@@ -76,8 +76,8 @@ export function BoardView({
   const [gate] = useState(() => new PauseGate())
   const latest = useRef({ effects, snapshot, tick, timing, onGraphics, onFrame })
   latest.current = { effects, snapshot, tick, timing, onGraphics, onFrame }
-  // Поле пересоздаётся после потери WebGL-контекста — поверх него «Restoring graphics…».
-  const [restoring, setRestoring] = useState(false)
+  // Надпись поверх поля: первая загрузка («Loading…») или пересоздание после потери контекста.
+  const [note, setNote] = useState<'loading' | 'restoring' | null>(null)
   const { cols, rows } = snapshot
 
   useLayoutEffect(() => {
@@ -162,15 +162,16 @@ export function BoardView({
       teardown,
       hidden: () => document.hidden,
       onLost: () => {
-        setRestoring(true)
+        setNote('restoring')
         latest.current.onGraphics?.('restoring')
       },
-      onRestored: () => {
-        setRestoring(false)
+      onSlow: () => setNote('loading'),
+      onReady: () => {
+        setNote(null)
         latest.current.onGraphics?.('ok')
       },
       onGiveUp: () => {
-        setRestoring(false)
+        setNote(null)
         latest.current.onGraphics?.('failed')
       },
     })
@@ -196,7 +197,7 @@ export function BoardView({
       document.removeEventListener('visibilitychange', onVisibility)
       resize.disconnect()
       teardown()
-      setRestoring(false)
+      setNote(null)
     }
   }, [cols, rows])
 
@@ -230,9 +231,9 @@ export function BoardView({
       onPointerCancel={onPointerUp}
     >
       {children}
-      {restoring && (
-        <div data-testid="restoring-graphics" className="t26-scrim absolute inset-0 z-[3] flex items-center justify-center text-sm font-semibold tracking-[0.12em] text-[var(--c26-text)]">
-          Restoring graphics…
+      {note && (
+        <div data-testid={`${note}-graphics`} className="t26-scrim absolute inset-0 z-[3] flex items-center justify-center text-sm font-semibold tracking-[0.12em] text-[var(--c26-text)]">
+          {note === 'loading' ? 'Loading…' : 'Restoring graphics…'}
         </div>
       )}
     </div>

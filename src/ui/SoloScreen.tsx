@@ -52,7 +52,7 @@ interface MatchProps extends Props {
 function SoloMatch({ settings, effects, onMenu, onRestart, onLateTicks }: MatchProps) {
   const tickMs = SPEEDS[settings.speed]
   const [controller] = useState(
-    () => new SoloMatchController({ tickMs, seed: randomSeed(), difficulty: settings.soloDifficulty })
+    () => new SoloMatchController({ tickMs, seed: randomSeed(), difficulty: settings.soloDifficulty, waitForBoard: true })
   )
   const subscribe = useCallback((listener: () => void) => controller.subscribe(listener), [controller])
   const snap = useSyncExternalStore(subscribe, () => controller.snapshot)
@@ -276,7 +276,7 @@ function SoloMatch({ settings, effects, onMenu, onRestart, onLateTicks }: MatchP
 
         <Controls2026 heading={heading} onSteer={(d) => controller.steer(d)} canSteer={canSteer} onPause={() => controller.pause()} layout={layout} />
 
-        {phase === 'PAUSED' && graphics.stopped && (
+        {(phase === 'PAUSED' || phase === 'WAITING') && graphics.stopped && (
           <GraphicsStopped2026
             restarting={graphics.restarting}
             onRestart={graphics.restart}

@@ -8,8 +8,9 @@ import { enqueueDirection, straightOrClockwise, takeHumanMove } from './input'
 /**
  * COUNTDOWN / RUNNING / PAUSED / FINISHED — общие для режимов. LIFE_LOST и LEVEL_CLEAR —
  * только Solo: короткая пауза в игре (вспышка удара, экран «LEVEL N CLEAR»), затем отсчёт.
+ * WAITING — партия ещё не началась: ждёт готового поля (start()).
  */
-export type Phase = 'COUNTDOWN' | 'RUNNING' | 'PAUSED' | 'FINISHED' | 'LIFE_LOST' | 'LEVEL_CLEAR'
+export type Phase = 'WAITING' | 'COUNTDOWN' | 'RUNNING' | 'PAUSED' | 'FINISHED' | 'LIFE_LOST' | 'LEVEL_CLEAR'
 
 export const COUNTDOWN_MS = 3000
 
@@ -42,6 +43,8 @@ export interface TickOptions {
   /** Часы матча в мс. В браузере — performance.now, в тестах — фейковые. */
   now?: () => number
   countdownMs?: number
+  /** Не начинать отсчёт сразу: партия стоит в WAITING до start(). */
+  waitForBoard?: boolean
 }
 
 /**
@@ -86,7 +89,7 @@ export abstract class TickController<S, E> {
     this.tickMs = options.tickMs
     this.countdownMs = options.countdownMs ?? COUNTDOWN_MS
     this.snapshot = {
-      phase: 'COUNTDOWN',
+      phase: 'WAITING',
       state: initial,
       events: [],
       ticks: 0,
@@ -96,7 +99,12 @@ export abstract class TickController<S, E> {
       lastTickAt: 0,
       tickAnchorAt: 0,
     }
-    this.startCountdown()
+    if (!options.waitForBoard) this.start()
+  }
+
+  /** Поле готово: полный отсчёт 3-2-1. Только из WAITING — идущую партию и паузу не трогает. */
+  start(): void {
+    if (this.snapshot.phase === 'WAITING') this.startCountdown()
   }
 
   /** Текущее направление змейки человека (для правил очереди 5.1.1). */

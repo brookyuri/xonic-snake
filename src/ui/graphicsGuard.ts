@@ -5,6 +5,9 @@ export const RESTORE_RETRY_MS = 500
 /** Первый запуск и RESTART GRAPHICS (вместе с загрузкой чанка): дольше — сбой. */
 export const RESTART_TIMEOUT_MS = 10_000
 
+/** Первый запуск дольше этого — «Loading…»; быстрее — надпись не мелькает. */
+export const LOADING_NOTE_MS = 300
+
 export interface GraphicsGuardHooks {
   /**
    * Поднять новый рендерер и отдать ему текущий кадр; true — он реально рисует. current() —
@@ -17,8 +20,10 @@ export interface GraphicsGuardHooks {
   hidden(): boolean
   /** Графика пропала: пауза и «Restoring graphics…». */
   onLost(): void
-  /** Поле снова рисуется. */
-  onRestored(): void
+  /** Первый запуск идёт дольше LOADING_NOTE_MS: «Loading…». */
+  onSlow(): void
+  /** Поле рисуется: первый запуск, восстановление или RESTART. */
+  onReady(): void
   /** Не поднялось: панель «Graphics stopped». */
   onGiveUp(): void
 }
@@ -35,6 +40,7 @@ export class GraphicsGuard {
   private state: GuardState = 'ok'
   private deadline: ReturnType<typeof setTimeout> | null = null
   private retry: ReturnType<typeof setTimeout> | null = null
+  private slow: ReturnType<typeof setTimeout> | null = null
   /** Номер последней попытки: результаты прежних не важны. */
   private attempts = 0
 
@@ -46,6 +52,7 @@ export class GraphicsGuard {
 
   /** Первый запуск поля. */
   start(): void {
+    this.slow = setTimeout(() => this.hooks.onSlow(), LOADING_NOTE_MS)
     this.begin('starting', RESTART_TIMEOUT_MS)
   }
 
@@ -98,9 +105,8 @@ export class GraphicsGuard {
   private settle(ok: boolean): void {
     if (ok) {
       this.clearTimers()
-      const first = this.state === 'starting'
       this.state = 'ok'
-      if (!first) this.hooks.onRestored()
+      this.hooks.onReady()
     } else if (this.state === 'restoring') {
       this.hooks.teardown()
       this.retry = setTimeout(() => this.attempt(), RESTORE_RETRY_MS)
@@ -120,19 +126,31 @@ export class GraphicsGuard {
   private clearTimers(): void {
     if (this.deadline) clearTimeout(this.deadline)
     if (this.retry) clearTimeout(this.retry)
+    if (this.slow) clearTimeout(this.slow)
     this.deadline = null
     this.retry = null
+    this.slow = null
   }
 }
 
-/** Состояние поля для экрана: restarting — нажата RESTART GRAPHICS, панель ещё на экране. */
-export type GraphicsStatus = 'ok' | 'restoring' | 'failed' | 'restarting'
+/** Состояние поля для экрана: loading — первый запуск; restarting — нажата RESTART GRAPHICS, панель ещё на экране. */
+export type GraphicsStatus = 'loading' | 'ok' | 'restoring' | 'failed' | 'restarting'
 
 /**
- * Без поля игра стоит: ни бот, ни таймер не идут вслепую. После сбоя и удачного RESTART партия
- * продолжается с того же места через отсчёт 3-2-1; если поле восстановилось само — ждёт RESUME.
+ * Без поля игра стоит: ни бот, ни таймер не идут вслепую. Первое готовое поле начинает партию
+ * с отсчёта 3-2-1. После сбоя и удачного RESTART партия продолжается с того же места через
+ * отсчёт; если поле восстановилось само — ждёт RESUME. На скрытой вкладке (hidden) отсчёт не
+ * запускаем: он истёк бы, пока её не видно.
  */
-export function followGraphics(game: { pause(): void; resume(): void }, prev: GraphicsStatus, next: GraphicsStatus): void {
+export function followGraphics(
+  game: { start(): void; pause(): void; resume(): void },
+  prev: GraphicsStatus,
+  next: GraphicsStatus,
+  hidden = false
+): void {
   if (next !== 'ok') game.pause()
-  else if (prev === 'failed' || prev === 'restarting') game.resume()
+  else if (!hidden) {
+    game.start()
+    if (prev === 'failed' || prev === 'restarting') game.resume()
+  }
 }

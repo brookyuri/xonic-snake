@@ -1,3 +1,5 @@
+import { useEffect } from 'react'
+import { preloadPixi } from '../render/createRenderer'
 import { diagram, duelHeads, soloDiagram } from './diagram'
 import type { Mode } from './settings'
 import { HowTo2026, type HowToStep } from '../ui26/HowTo2026'
@@ -55,6 +57,11 @@ const FOOTER: Record<Mode, string> = {
 }
 
 export function HowToScreen({ mode, onDone, doneLabel }: { mode: Mode; onDone: () => void; doneLabel: string }) {
+  // Новый игрок идёт отсюда сразу в партию: поле грузим заранее. Ошибка здесь не важна —
+  // игра попробует снова.
+  useEffect(() => {
+    preloadPixi().catch(() => {})
+  }, [])
   const steps = mode === 'solo' ? SOLO_STEPS : DUEL_STEPS
   return <HowTo2026 mode={mode} steps={steps} footer={FOOTER[mode]} onDone={onDone} doneLabel={doneLabel} />
 }

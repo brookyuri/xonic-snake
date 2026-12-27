@@ -74,6 +74,7 @@ function Match({ settings, effects, onMenu, onRestart, onLateTicks }: MatchProps
         maxRounds: maxRoundsFor(tickMs),
         bot: settings.difficulty === 'easy' ? easyBotSteps : normalBotSteps,
         strict: import.meta.env.DEV,
+        waitForBoard: true,
       })
   )
   const subscribe = useCallback((listener: () => void) => controller.subscribe(listener), [controller])
@@ -292,7 +293,7 @@ function Match({ settings, effects, onMenu, onRestart, onLateTicks }: MatchProps
 
         <Controls2026 heading={heading} onSteer={(d) => controller.steer(d)} canSteer={canSteer} onPause={() => controller.pause()} layout={layout} />
 
-        {phase === 'PAUSED' && graphics.stopped && (
+        {(phase === 'PAUSED' || phase === 'WAITING') && graphics.stopped && (
           <GraphicsStopped2026
             restarting={graphics.restarting}
             onRestart={graphics.restart}
