@@ -31,6 +31,8 @@ export class HeadTrail {
   private count = 0
   private sparkCount = 0
   private last: Pt | null = null
+  /** Есть что гасить: иначе кадр не обходит пулы. */
+  private busy = false
 
   constructor(color: number) {
     const make = (n: number, tint: number): Mark[] =>
@@ -81,12 +83,15 @@ export class HeadTrail {
       this.last.y = at.y
       this.drop(at, angle, now)
     }
+    if (!this.busy) return
+    this.busy = false
     for (const m of this.glows) {
       const t = (now - m.start) / GLOW_MS
       if (t < 0 || t >= 1) {
         if (m.sprite.alpha !== 0) m.sprite.alpha = 0
         continue
       }
+      this.busy = true
       m.sprite.setSize(this.cell * (2.6 - 1.2 * t))
       m.sprite.alpha = 0.45 * (1 - t)
     }
@@ -96,6 +101,7 @@ export class HeadTrail {
         if (m.sprite.alpha !== 0) m.sprite.alpha = 0
         continue
       }
+      this.busy = true
       const ease = 1 - (1 - t) * (1 - t)
       m.sprite.position.set(m.x + m.dx * ease, m.y + m.dy * ease)
       m.sprite.alpha = 0.9 * (1 - t)
@@ -105,6 +111,7 @@ export class HeadTrail {
   private drop(at: Pt, angle: number, now: number): void {
     const glow = this.glows[this.count++ % GLOWS]
     glow.start = now
+    this.busy = true
     glow.sprite.position.set(at.x, at.y)
     if (this.count % SPARK_EVERY !== 0) return
     const k = this.sparkCount++

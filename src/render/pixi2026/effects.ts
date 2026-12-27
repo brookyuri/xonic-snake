@@ -15,6 +15,7 @@ import { glowTexture, particleTextures, ringTexture, sparkTexture } from './text
 export const WAVE_MS = 300
 /** Волна идёт ступенями: земля под ней перерисовывается не чаще, чем раз в столько мс. */
 const WAVE_STEP_MS = 25
+const LITE_WAVE_STEP_MS = 60
 export const WAVE_FADE_MS = 400
 const PARTICLE_MS = 600
 export const PARTICLE_POOL = 220
@@ -96,6 +97,8 @@ class LightPool {
   readonly container = new Container()
   private readonly items: Light[] = []
   private next = 0
+  /** Есть что гасить: иначе кадр не обходит пул. */
+  private busy = false
 
   constructor() {
     for (let i = 0; i < LIGHT_POOL; i++) {
@@ -120,11 +123,15 @@ class LightPool {
     light.r0 = r0
     light.r1 = r1
     light.alpha = alpha
+    this.busy = true
   }
 
   frame(now: number): void {
+    if (!this.busy) return
+    this.busy = false
     for (const l of this.items) {
       const t = l.ms > 0 ? (now - l.start) / l.ms : 1
+      if (t < 1) this.busy = true
       if (t < 0 || t >= 1) {
         if (l.sprite.alpha !== 0) l.sprite.alpha = 0
         continue
@@ -175,6 +182,7 @@ export class Effects {
   private waveFree: Sprite[] = []
   private readonly particles: Particle[] = []
   private nextParticle = 0
+  private particlesBusy = false
   private shakeStart = 0
   private shakePower = 0
   private seed = 1
@@ -238,7 +246,8 @@ export class Effects {
   capture(cells: readonly Pos[], origin: Pos, owner: PlayerId, now: number): number[] {
     if (this.reducedMotion || cells.length === 0) return cells.map(() => now)
     const power = capturePower(cells.length)
-    const starts = waveDelays(cells, origin, WAVE_MS).map((d) => now + Math.round(d / WAVE_STEP_MS) * WAVE_STEP_MS)
+    const step = this.lite ? LITE_WAVE_STEP_MS : WAVE_STEP_MS
+    const starts = waveDelays(cells, origin, WAVE_MS).map((d) => now + Math.round(d / step) * step)
     let reach = 0
     let sx = 0
     let sy = 0
@@ -315,6 +324,7 @@ export class Effects {
     p.angle = spin === 0 ? angle : 0
     p.spin = spin
     p.ms = ms
+    this.particlesBusy = true
     p.slow = p.salute = false
     return p
   }
@@ -406,9 +416,16 @@ export class Effects {
     this.lightsUnder.frame(now)
     this.lightsOver.frame(now)
     this.saluteLights.frame(now)
+    if (this.particlesBusy) this.frameParticles(now)
+    this.framePlus(now)
+  }
+
+  private frameParticles(now: number): void {
+    this.particlesBusy = false
     for (const p of this.particles) {
       const age = p.slow ? slowTime(now - p.start) : now - p.start
       const t = p.ms > 0 ? age / p.ms : 1
+      if (t < 1) this.particlesBusy = true
       if (t < 0 || t >= 1) {
         if (p.sprite.alpha !== 0) p.sprite.alpha = 0
         continue
@@ -418,6 +435,9 @@ export class Effects {
       p.sprite.rotation = p.angle + p.spin * t
       p.sprite.alpha = 1 - t * t
     }
+  }
+
+  private framePlus(now: number): void {
     for (let i = this.plusLabels.length - 1; i >= 0; i--) {
       const { el, start } = this.plusLabels[i]
       const t = (now - start) / PLUS_MS

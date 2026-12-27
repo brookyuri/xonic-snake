@@ -68,6 +68,13 @@ describe('HeadTrail: шлейф и искры из-под головы', () => {
     expect(lit(t)).toBe(0)
   })
 
+  it('a long pause between frames leaves no spot lit', () => {
+    const t = trail()
+    run(t)
+    t.frame({ x: (1000 / 180) * C, y: 0 }, 0, true, 5000)
+    expect(lit(t)).toBe(0)
+  })
+
   it('switched off (LITE, death): nothing new appears', () => {
     const t = trail()
     run(t, false)

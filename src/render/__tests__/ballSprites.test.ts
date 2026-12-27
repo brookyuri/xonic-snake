@@ -72,11 +72,11 @@ describe('BallSprites: комета и вспышка отскока', () => {
     }
   })
 
-  it('a standing ball draws its tail in and hides it', () => {
+  it('the game stops (hit, pause): the ball steps into its cell and the tail does not hang behind it', () => {
     const b = setup()
     play(b)
-    b.update([{ prev: p(7, 5), pos: p(7, 5) }], 1, false, true, 2000)
-    for (let now = 2000; now < 2600; now += 16) b.frame(1, now)
+    b.update([{ prev: p(7, 5), pos: p(8, 4) }], 1, true, true, 1360)
+    b.frame(1, 1368)
     expect(lit(b.comet.children)).toEqual([])
   })
 

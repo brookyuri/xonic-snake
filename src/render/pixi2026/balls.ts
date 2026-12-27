@@ -141,10 +141,10 @@ export class BallSprites {
 
   /** След и вспышка отскока: только позиция, размер и прозрачность готовых спрайтов. */
   private drawComet(item: BallItem, i: number, x: number, y: number, now: number): void {
+    if (this.lite || this.reducedMotion) return
     const { past } = item
-    const on = !this.lite && !this.reducedMotion
-    // Прыжок (новый уровень): прежнего пути больше нет.
-    if (Math.hypot(past[item.head * 3] - x, past[item.head * 3 + 1] - y) > this.cell * 3) past.fill(NaN)
+    // Игра встала (шарик сразу в своей клетке) или прыжок (новый уровень): прежнего пути нет.
+    if (this.settled || Math.hypot(past[item.head * 3] - x, past[item.head * 3 + 1] - y) > this.cell * 3) past.fill(NaN)
     item.head = (item.head + 1) % HISTORY
     past[item.head * 3] = x
     past[item.head * 3 + 1] = y
@@ -156,7 +156,7 @@ export class BallSprites {
       while (back < HISTORY - 1 && past[((item.head - back + HISTORY) % HISTORY) * 3 + 2] > when) back++
       const at = ((item.head - back + HISTORY) % HISTORY) * 3
       // Стоящий шарик: след втянулся под него.
-      if (!on || !(Math.hypot(past[at] - x, past[at + 1] - y) > this.cell * 0.1)) {
+      if (!(Math.hypot(past[at] - x, past[at + 1] - y) > this.cell * 0.1)) {
         if (s.alpha !== 0) s.alpha = 0
         continue
       }
@@ -166,7 +166,7 @@ export class BallSprites {
     }
     const flash = this.flashes.children[i] as Sprite
     const t = (now - item.bounceAt) / BOUNCE_MS
-    if (!on || t < 0 || t >= 1) {
+    if (t < 0 || t >= 1) {
       if (flash.alpha !== 0) flash.alpha = 0
       return
     }

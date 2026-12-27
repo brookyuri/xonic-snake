@@ -5,7 +5,8 @@ import { BallSprites } from './balls'
 import { Effects } from './effects'
 import { LandLayer } from './land'
 import { DEATH_FLASH_MS, SnakeSprite, snakeMetrics } from './snake'
-import { boardTexture, liveTextureCount, tracked } from './textures'
+import { Stars } from './stars'
+import { boardTexture, gridTexture, liveTextureCount, tracked } from './textures'
 
 export type PixiPreference = 'webgl' | 'canvas'
 
@@ -53,6 +54,10 @@ export class Pixi2026Renderer implements BoardRenderer {
   private renderer: Renderer | null = null
   private readonly stage = new Container()
   private readonly baseSprite = new Sprite()
+  /** Звёзды и сетка над ними — отдельно только в FULL; в LITE сетка — в самом фоне. */
+  private stars: Stars | null = null
+  private readonly gridSprite = new Sprite()
+  private gridTexture: Texture | null = null
   /** Всё, что поверх фона: от большого захвата чуть трясётся, фон и рамка поля стоят. */
   private readonly content = new Container()
   private readonly land = new LandLayer()
@@ -85,7 +90,7 @@ export class Pixi2026Renderer implements BoardRenderer {
   constructor(private readonly preference: PixiPreference[] = ['webgl', 'canvas']) {
     // Шарики поверх змей: в одной клетке они бывают только в момент удара — шарик должен быть виден.
     this.content.addChild(this.land.sprite, this.trailLayer, this.snakeLayer, this.ballLayer, this.hitGlow, this.hit)
-    this.stage.addChild(this.baseSprite, this.content)
+    this.stage.addChild(this.baseSprite, this.gridSprite, this.content)
   }
 
   get rendererName(): string {
@@ -100,6 +105,8 @@ export class Pixi2026Renderer implements BoardRenderer {
     this.balls = new BallSprites(this.reducedMotion)
     this.ballLayer.addChild(this.balls.container)
     this.effects = new Effects(this.reducedMotion)
+    this.stars = new Stars(this.reducedMotion)
+    this.stage.addChildAt(this.stars.container, this.stage.getChildIndex(this.gridSprite))
     this.applyLevel(opts.effects)
     this.effects.mountLabels(el)
     // Волна захвата — над землёй, под змеями; частицы и ударные волны — поверх всего.
@@ -168,12 +175,16 @@ export class Pixi2026Renderer implements BoardRenderer {
     const cell = this.size / this.cols
 
     this.baseTexture?.destroy(true)
-    this.baseTexture = boardTexture(this.size, this.cols, this.rows, this.res)
+    this.baseTexture = boardTexture(this.size, this.cols, this.rows, this.res, this.lite)
     this.baseSprite.texture = this.baseTexture
+    this.gridTexture?.destroy(true)
+    this.gridTexture = this.lite ? null : gridTexture(this.size, this.cols, this.rows, this.res)
+    this.gridSprite.texture = this.gridTexture ?? Texture.EMPTY
 
     const m = snakeMetrics(cell, s.variant)
-    // Сначала эффекты: их текстуры общие со шлейфом змей.
+    // Сначала эффекты: их текстуры общие со звёздами, шлейфом змей и шариками.
     this.effects!.setCell(cell, this.res, this.cols * this.rows)
+    this.stars!.layout(this.effects!.glow, this.size, cell, this.lite)
     for (const snake of this.snakes.values()) {
       snake.setMetrics(m)
       snake.trail.setTextures(this.effects!.glow, this.effects!.spark, cell)
@@ -333,6 +344,7 @@ export class Pixi2026Renderer implements BoardRenderer {
     for (const snake of this.snakes.values()) snake.frame(a, now)
     this.balls!.frame(a, now)
     this.effects!.frame(now)
+    this.stars!.frame(now)
     this.land.frame(this.renderer, now)
     const shake = this.effects!.shake(now, this.size)
     const inset = (this.size * (1 - shake.scale)) / 2
@@ -384,6 +396,7 @@ export class Pixi2026Renderer implements BoardRenderer {
     ;(this.renderer?.canvas as HTMLCanvasElement | undefined)?.removeEventListener('webglcontextlost', this.handleContextLost)
     this.land.destroy()
     this.baseTexture?.destroy(true)
+    this.gridTexture?.destroy(true)
     this.snakes.clear()
     this.balls?.destroy()
     this.balls = null

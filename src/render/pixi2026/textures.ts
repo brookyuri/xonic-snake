@@ -29,29 +29,39 @@ function canvasTexture(width: number, height: number, res: number, draw: (ctx: C
   return tracked(new Texture({ source: new CanvasSource({ resource: canvas, resolution: res }) }))
 }
 
-/** Фон поля: радиальный градиент (центр 50% 40%) и тонкая сетка 0.5px. */
-export function boardTexture(size: number, cols: number, rows: number, res: number): Texture {
+/** Фон поля: радиальный градиент (центр 50% 40%); grid — сразу с сеткой (LITE: один слой). */
+export function boardTexture(size: number, cols: number, rows: number, res: number, grid: boolean): Texture {
   return canvasTexture(size, size, res, (ctx) => {
     const g = ctx.createRadialGradient(size * 0.5, size * 0.4, 0, size * 0.5, size * 0.4, size * 0.75)
     g.addColorStop(0, C.boardInner)
     g.addColorStop(1, C.boardOuter)
     ctx.fillStyle = g
     ctx.fillRect(0, 0, size, size)
-    ctx.strokeStyle = C.grid
-    ctx.lineWidth = 0.5
-    ctx.beginPath()
-    for (let x = 1; x < cols; x++) {
-      const px = (x * size) / cols
-      ctx.moveTo(px, 0)
-      ctx.lineTo(px, size)
-    }
-    for (let y = 1; y < rows; y++) {
-      const py = (y * size) / rows
-      ctx.moveTo(0, py)
-      ctx.lineTo(size, py)
-    }
-    ctx.stroke()
+    if (grid) drawGrid(ctx, size, cols, rows)
   })
+}
+
+/** Только сетка: в FULL она лежит над звёздами. */
+export function gridTexture(size: number, cols: number, rows: number, res: number): Texture {
+  return canvasTexture(size, size, res, (ctx) => drawGrid(ctx, size, cols, rows))
+}
+
+/** Тонкая сетка 0.5px. */
+function drawGrid(ctx: CanvasRenderingContext2D, size: number, cols: number, rows: number): void {
+  ctx.strokeStyle = C.grid
+  ctx.lineWidth = 0.5
+  ctx.beginPath()
+  for (let x = 1; x < cols; x++) {
+    const px = (x * size) / cols
+    ctx.moveTo(px, 0)
+    ctx.lineTo(px, size)
+  }
+  for (let y = 1; y < rows; y++) {
+    const py = (y * size) / rows
+    ctx.moveTo(0, py)
+    ctx.lineTo(size, py)
+  }
+  ctx.stroke()
 }
 
 /** Земля в долях клетки: отступ контура от края, скругление наружу и внутрь. */
