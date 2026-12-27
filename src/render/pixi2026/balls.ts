@@ -59,6 +59,8 @@ export class BallSprites {
   setCell(cell: number, res: number, spot: Texture): void {
     this.cell = cell
     this.spot = spot
+    // Не на кадре, а при смене уровня: в LITE этих спрайтов в сцене нет вовсе.
+    this.comet.visible = this.flashes.visible = !this.lite && !this.reducedMotion
     for (const s of [...this.comet.children, ...this.flashes.children] as Sprite[]) {
       s.texture = spot
       s.alpha = 0

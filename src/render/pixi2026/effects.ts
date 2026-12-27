@@ -19,6 +19,8 @@ const LITE_WAVE_STEP_MS = 60
 export const WAVE_FADE_MS = 400
 const PARTICLE_MS = 600
 export const PARTICLE_POOL = 220
+/** LITE хватает стольких; остальные спрайты там вне сцены. */
+const LITE_PARTICLE_POOL = 80
 /** Частиц на одну смерть, не больше. */
 const SCATTER_MAX = 80
 /** Вспышек и колец одновременно (в каждом слое). */
@@ -178,6 +180,8 @@ export class Effects {
   private readonly lightsOver = new LightPool()
   private readonly saluteLights = new LightPool()
   private readonly particleLayer = new Container()
+  /** Частицы сверх LITE_PARTICLE_POOL — только FULL. */
+  private readonly extraLayer = new Container()
   private wave: WaveCell[] = []
   private waveFree: Sprite[] = []
   private readonly particles: Particle[] = []
@@ -191,13 +195,16 @@ export class Effects {
   private plusLabels: { el: HTMLElement; start: number }[] = []
 
   constructor(private readonly reducedMotion: boolean) {
+    // Свои группы рендеринга: сотни спящих спрайтов не загружаются в GPU заново на каждом
+    // кадре только потому, что где-то на поле сдвинулся шарик.
+    this.under.isRenderGroup = this.over.isRenderGroup = true
     this.under.addChild(this.waveLayer, this.lightsUnder.container)
-    this.over.addChild(this.lightsOver.container, this.saluteLights.container, this.particleLayer)
+    this.over.addChild(this.lightsOver.container, this.saluteLights.container, this.particleLayer, this.extraLayer)
     for (let i = 0; i < PARTICLE_POOL; i++) {
       const sprite = new Sprite(Texture.EMPTY)
       sprite.anchor.set(0.5)
       sprite.alpha = 0
-      this.particleLayer.addChild(sprite)
+      ;(i < LITE_PARTICLE_POOL ? this.particleLayer : this.extraLayer).addChild(sprite)
       this.particles.push({ sprite, start: 0, x: 0, y: 0, dx: 0, dy: 0, angle: 0, spin: 0, ms: 0, slow: false, salute: false })
     }
   }
@@ -221,6 +228,13 @@ export class Effects {
       p.sprite.texture = Texture.EMPTY
     }
     for (const pool of [this.lightsUnder, this.lightsOver, this.saluteLights]) pool.reset()
+    // Уровень меняется только вместе с размером (relayout), поэтому visible здесь можно: не на кадре.
+    this.extraLayer.visible = this.saluteLights.container.visible = !this.lite
+    // Списки отрисовки этих групп ссылаются на прежние текстуры, а сам Pixi их не пересоберёт:
+    // пустая текстура спящих спрайтов в пачке уже есть. Без этого смена размера посреди
+    // эффекта рисовала бы уничтоженную текстуру, и кадр падал.
+    for (const layer of [this.under, this.over]) layer.renderGroup.structureDidChange = true
+    this.nextParticle = 0
     this.destroyTextures()
     this.shapes = particleTextures(res)
     this.glow = glowTexture(res)
@@ -311,7 +325,7 @@ export class Effects {
   /** Одна частица из кольцевого пула (PARTICLE_POOL): самая старая переиспользуется. */
   private emit(texture: Texture, o: Pt, angle: number, dist: number, w: number, h: number, color: number, spin: number, now: number, ms: number): Particle {
     const p = this.particles[this.nextParticle]
-    this.nextParticle = (this.nextParticle + 1) % PARTICLE_POOL
+    this.nextParticle = (this.nextParticle + 1) % (this.lite ? LITE_PARTICLE_POOL : PARTICLE_POOL)
     p.sprite.texture = texture
     p.sprite.tint = color
     p.sprite.alpha = 0
@@ -471,11 +485,11 @@ export class Effects {
   }
 
   /** Для проверок: сколько частиц, клеток волны и вспышек видно. */
-  sparksAlive = (): number => this.particleLayer.children.filter(isLit).length
+  sparksAlive = (): number => this.particles.filter((p) => isLit(p.sprite)).length
   waveAlive = (): number => this.waveLayer.children.filter(isLit).length
   lightsUnderAndOver = (): Container[] => [this.lightsUnder, this.lightsOver, this.saluteLights].flatMap((p) => p.container.children)
   lightsAlive = (): number => this.lightsUnderAndOver().filter(isLit).length
-  sprites = (): Container[] => [...this.waveLayer.children, ...this.particleLayer.children, ...this.lightsUnderAndOver()]
+  sprites = (): Container[] => [...this.waveLayer.children, ...this.particles.map((p) => p.sprite), ...this.lightsUnderAndOver()]
 
   private destroyTextures(): void {
     for (const t of [...this.shapes, this.glow, this.spark, this.ring]) if (t !== Texture.EMPTY) t.destroy(true)

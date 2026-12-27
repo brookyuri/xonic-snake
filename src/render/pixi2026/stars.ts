@@ -33,6 +33,8 @@ export class Stars {
   layout(glow: Texture, size: number, cell: number, lite: boolean): void {
     this.size = size
     this.lite = lite
+    // Не на кадре, а при смене уровня: в LITE звёзд в сцене нет вовсе.
+    this.container.visible = !lite
     for (const s of this.stars) {
       s.sprite.texture = glow
       s.sprite.setSize(cell * 0.3 * s.depth)

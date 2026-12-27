@@ -180,6 +180,7 @@ export class Pixi2026Renderer implements BoardRenderer {
     this.gridSprite.texture = this.gridTexture ?? Texture.EMPTY
 
     const m = snakeMetrics(cell, s.variant)
+    this.trailLayer.visible = !this.lite && !this.reducedMotion
     // Сначала эффекты: их текстуры общие со звёздами, шлейфом змей и шариками.
     this.effects!.setCell(cell, this.res, this.cols * this.rows)
     this.stars!.layout(this.effects!.glow, this.size, cell, this.lite)

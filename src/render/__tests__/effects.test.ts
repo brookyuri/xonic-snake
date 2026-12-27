@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { Graphics, Texture, TextureSource, type Sprite } from 'pixi.js'
+import { Graphics, Texture, type Container, TextureSource, type Sprite } from 'pixi.js'
 
 // Настоящие текстуры рисуются на canvas, которого в node нет; здесь важно только их время жизни.
 const blank = () => new Texture({ source: new TextureSource({ width: 300, height: 300 }) })
@@ -56,6 +56,27 @@ describe('Effects: LITE', () => {
     expect(fx.capture(cells, cells[0], 'P1', 1000)).toEqual(cells.map(() => 1000))
     fx.frame(1050)
     expect([fx.sparksAlive(), fx.waveAlive(), fx.lightsAlive()]).toEqual([0, 0, 0])
+  })
+
+  it('LITE keeps only the sprites it can use in the scene', () => {
+    const shown = (lite: boolean) => {
+      const fx = new Effects(false)
+      fx.lite = lite
+      fx.setCell(20, 1, 400)
+      const count = (c: Container): number => (c.visible ? (c.children.length ? c.children.reduce((n, k) => n + count(k), 0) : 1) : 0)
+      return count(fx.over)
+    }
+    expect(shown(true)).toBeLessThanOrEqual(96)
+    expect(shown(false)).toBeGreaterThan(200)
+  })
+
+  it('a new cell size makes Pixi rebuild both draw lists: they still point at the destroyed textures', () => {
+    const fx = new Effects(false)
+    fx.setCell(20, 1, 9)
+    const groups = [fx.under, fx.over].map((c) => c.renderGroup)
+    for (const g of groups) g.structureDidChange = false
+    fx.setCell(18, 1, 9)
+    expect(groups.map((g) => g.structureDidChange)).toEqual([true, true])
   })
 
   it('a death has half the particles', () => {
