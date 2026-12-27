@@ -1,5 +1,6 @@
 import { CanvasRenderer, Container, Graphics, isWebGLSupported, RenderTexture, Sprite, Texture, WebGLRenderer, type Renderer } from 'pixi.js'
 import type { PlayerId } from '../../engine/types'
+import { maxResolution } from '../resolution'
 import type { BoardRenderer, BoardVariant, EffectsLevel, MountOptions, RenderEvent, RenderSnapshot } from '../types'
 import { BallSprites } from './balls'
 import { Effects } from './effects'
@@ -9,10 +10,6 @@ import { Stars } from './stars'
 import { boardTexture, gridTexture, liveTextureCount, tracked } from './textures'
 
 export type PixiPreference = 'webgl' | 'canvas'
-
-/** Чёткость поля: не выше 2 (FULL) и 1.5 (LITE) пикселей на CSS px. */
-const MAX_RES = 2
-const LITE_MAX_RES = 1.5
 
 /**
  * Первый доступный рендерер Pixi. Не autoDetectRenderer: тот грузит рендереры отдельными
@@ -364,7 +361,7 @@ export class Pixi2026Renderer implements BoardRenderer {
 
   private applyLevel(level: EffectsLevel): void {
     this.lite = level === 'lite'
-    this.res = Math.min(window.devicePixelRatio || 1, this.lite ? LITE_MAX_RES : MAX_RES)
+    this.res = Math.min(window.devicePixelRatio || 1, maxResolution(level))
     this.balls!.lite = this.effects!.lite = this.lite
     for (const snake of this.snakes.values()) snake.lite = this.lite
   }

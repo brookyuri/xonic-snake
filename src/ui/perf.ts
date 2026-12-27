@@ -1,4 +1,5 @@
 import type { EffectsLevel } from '../render/types'
+import { maxResolution } from '../render/resolution'
 import { summarizeMotion, type MotionSample, type MotionSummary } from './motion'
 
 /**
@@ -201,6 +202,8 @@ export function perfReport(
       userAgent: navigator.userAgent,
       screen: `${screen.width}x${screen.height}`,
       devicePixelRatio: window.devicePixelRatio,
+      /** Чёткость поля на деле: видно, какой замер с ?res=3. */
+      boardResolution: Math.min(window.devicePixelRatio || 1, maxResolution(effects.actual)),
       hardwareConcurrency: navigator.hardwareConcurrency ?? null,
       mode: settings.mode,
       speed: settings.speed,

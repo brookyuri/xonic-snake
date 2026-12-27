@@ -13,12 +13,12 @@ A real-time territory game for the mobile browser, with two modes:
 
 In both modes the snake moves on its own; you only steer.
 
-The look is neon sci-fi: a PixiJS board with glass land panels, snakes as continuous tapered bodies with turning heads, glowing orbs and smooth movement between cells; capture waves, particles, danger glow, death and shockwave effects; chamfered panels, a round pad and Audiowide / Chakra Petch type.
+The look is neon sci-fi: a PixiJS board where land is one glowing area with a bright border, snakes as continuous tapered bodies with turning heads, glowing orbs and smooth movement between cells; capture waves of light that grow with the capture, sparks, comet tails, danger glow, explosions and a level-clear salute; chamfered panels, a round pad and Audiowide / Chakra Petch type.
 
 Settings → Effects picks the level:
 
 - **FULL** (default) — everything above, up to 2 device pixels per CSS pixel.
-- **LITE** — for slower phones: at most 1.5 device pixels per CSS pixel, half the particles, orb halos do not spin.
+- **LITE** — for slower phones: at most 1.5 device pixels per CSS pixel, fewer particles, no orb halos, comet tails, stars or board shake.
 
 If ticks run late, the game drops to LITE by itself for the session, with an UNDO. Reduced motion turns effects off and makes the board move cell by cell.
 
