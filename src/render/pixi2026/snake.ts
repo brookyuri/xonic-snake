@@ -227,7 +227,7 @@ export class SnakeSprite {
   readonly container = new Container()
   /** Шлейф и искры из-под головы — в слое под всеми змеями. */
   readonly trail: HeadTrail
-  /** LITE: без шлейфа. */
+  /** LITE: без шлейфа, сужение хвоста у головы — вдвое меньшим числом кусков. */
   lite = false
   /** Всё тело без головы: для смерти и затемнения. */
   private readonly body = new Container()
@@ -435,7 +435,7 @@ export class SnakeSprite {
       const dash: [number, number, number] | undefined = spec.dash
         ? [spec.dash[0] * this.m.px, spec.dash[1] * this.m.px, this.baseDashLength]
         : undefined
-      this.moving[i].draw(last.x, last.y, angle, length, width, taper ? this.m.cell / 8 : 0, dash)
+      this.moving[i].draw(last.x, last.y, angle, length, width, taper ? this.m.cell / (this.lite ? 4 : 8) : 0, dash)
     })
   }
 
