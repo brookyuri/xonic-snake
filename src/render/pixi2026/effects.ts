@@ -141,8 +141,9 @@ export class Effects {
   private cell = 0
   private px = 1
   private shapes: Texture[] = []
-  private glow: Texture = Texture.EMPTY
-  private spark: Texture = Texture.EMPTY
+  /** Мягкое пятно и искра — общие со шлейфом змей и шариками. */
+  glow: Texture = Texture.EMPTY
+  spark: Texture = Texture.EMPTY
   private ring: Texture = Texture.EMPTY
   private readonly waveLayer = new Container()
   private readonly lightsUnder = new LightPool()

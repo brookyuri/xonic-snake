@@ -56,6 +56,7 @@ export class Pixi2026Renderer implements BoardRenderer {
   private readonly content = new Container()
   private readonly land = new LandLayer()
   private baseTexture: Texture | null = null
+  private readonly trailLayer = new Container()
   private readonly snakeLayer = new Container()
   private readonly ballLayer = new Container()
   private readonly snakes = new Map<PlayerId, SnakeSprite>()
@@ -80,7 +81,7 @@ export class Pixi2026Renderer implements BoardRenderer {
 
   constructor(private readonly preference: PixiPreference[] = ['webgl', 'canvas']) {
     // Шарики поверх змей: в одной клетке они бывают только в момент удара — шарик должен быть виден.
-    this.content.addChild(this.land.sprite, this.snakeLayer, this.ballLayer, this.hitGlow, this.hit)
+    this.content.addChild(this.land.sprite, this.trailLayer, this.snakeLayer, this.ballLayer, this.hitGlow, this.hit)
     this.stage.addChild(this.baseSprite, this.content)
   }
 
@@ -168,9 +169,13 @@ export class Pixi2026Renderer implements BoardRenderer {
     this.baseSprite.texture = this.baseTexture
 
     const m = snakeMetrics(cell, s.variant)
-    for (const snake of this.snakes.values()) snake.setMetrics(m)
-    this.balls!.setCell(cell, this.res)
+    // Сначала эффекты: их текстуры общие со шлейфом змей.
     this.effects!.setCell(cell, this.res, this.cols * this.rows)
+    for (const snake of this.snakes.values()) {
+      snake.setMetrics(m)
+      snake.trail.setTextures(this.effects!.glow, this.effects!.spark, cell)
+    }
+    this.balls!.setCell(cell, this.res)
     this.land.layout(r, this.size, this.cols, this.rows, this.res)
   }
 
@@ -258,7 +263,10 @@ export class Pixi2026Renderer implements BoardRenderer {
       let snake = this.snakes.get(view.id)
       if (!snake) {
         snake = new SnakeSprite(view.id, snakeMetrics(this.size / this.cols, s.variant), this.reducedMotion)
+        snake.lite = this.lite
+        snake.trail.setTextures(this.effects!.glow, this.effects!.spark, this.size / this.cols)
         this.snakes.set(view.id, snake)
+        this.trailLayer.addChild(snake.trail.container)
         this.snakeLayer.addChild(snake.container)
       }
       // Угроза — только следу человека (P1).
@@ -336,6 +344,7 @@ export class Pixi2026Renderer implements BoardRenderer {
     this.lite = level === 'lite'
     this.res = Math.min(window.devicePixelRatio || 1, this.lite ? LITE_MAX_RES : MAX_RES)
     this.balls!.lite = this.effects!.lite = this.lite
+    for (const snake of this.snakes.values()) snake.lite = this.lite
   }
 
   setEffects(level: EffectsLevel): void {

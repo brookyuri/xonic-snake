@@ -167,3 +167,56 @@ export function neckPolyline(head: Pt, angle: number, cell: number): Pt[] {
   const back = 0.6 * cell
   return [{ x: head.x - Math.cos(angle) * back, y: head.y - Math.sin(angle) * back }, head]
 }
+
+/** Хвост змеи на поле сужается плавно на первых TAPER_CELLS клетках. */
+export const TAPER_CELLS = 3
+
+/** Толщина тела (доля W) на расстоянии s клеток от кончика хвоста: 0.3 → 1. */
+export const tailWidth = (s: number): number => (s >= TAPER_CELLS ? 1 : 0.3 + 0.7 * Math.sin((Math.max(0, s) / TAPER_CELLS) * (Math.PI / 2)))
+
+const RIBBON_STEPS = 6
+
+/**
+ * Лента переменной толщины вдоль центральной линии (отрезки по клетке): по полосе на отрезок
+ * и по сектору на внешней стороне поворота. width(s) — толщина в px на s клетках от кончика,
+ * start — s первой точки (0 — кончик хвоста, он скруглён), next — куда тело идёт дальше.
+ */
+export function tailRibbon(points: readonly Pt[], cell: number, width: (s: number) => number, start = 0, next?: Pt): Pt[][] {
+  const out: Pt[][] = []
+  const angleOf = (a: Pt, b: Pt) => Math.atan2(b.y - a.y, b.x - a.x)
+  const around = (c: Pt, r: number, from: number, sweep: number): Pt[] =>
+    Array.from({ length: RIBBON_STEPS + 1 }, (_, i) => {
+      const a = from + (sweep * i) / RIBBON_STEPS
+      return { x: c.x + Math.cos(a) * r, y: c.y + Math.sin(a) * r }
+    })
+  for (let k = 0; k < points.length - 1; k++) {
+    const a = points[k]
+    const b = points[k + 1]
+    const angle = angleOf(a, b)
+    const nx = -Math.sin(angle)
+    const ny = Math.cos(angle)
+    const s0 = start + k
+    const length = Math.hypot(b.x - a.x, b.y - a.y) / cell
+    const left: Pt[] = []
+    const right: Pt[] = []
+    for (let i = 0; i <= RIBBON_STEPS; i++) {
+      const t = i / RIBBON_STEPS
+      const c = lerpPt(a, b, t)
+      const h = width(s0 + length * t) / 2
+      left.push({ x: c.x + nx * h, y: c.y + ny * h })
+      right.push({ x: c.x - nx * h, y: c.y - ny * h })
+    }
+    const strip = [...left, ...right.reverse()]
+    // Кончик хвоста: полукруг от правого края к левому.
+    if (s0 === 0) strip.push(...around(a, width(0) / 2, angle - Math.PI / 2, -Math.PI).slice(1, -1))
+    out.push(strip)
+    const after = k + 2 < points.length ? points[k + 2] : next
+    if (!after) continue
+    let turn = angleOf(b, after) - angle
+    turn = Math.atan2(Math.sin(turn), Math.cos(turn))
+    if (Math.abs(turn) < 1e-3) continue
+    const outer = angle - Math.sign(turn) * (Math.PI / 2)
+    out.push([b, ...around(b, width(s0 + length) / 2, outer, turn)])
+  }
+  return out
+}

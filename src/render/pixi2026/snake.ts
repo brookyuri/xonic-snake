@@ -2,17 +2,20 @@ import { Container, FillGradient, Graphics, GraphicsPath, Sprite, Texture } from
 import type { PlayerId } from '../../engine/types'
 import {
   bodyBase,
+  cellCenter,
   dashIntervals,
   DIRECTION_ANGLE,
   headRotation,
   interpolateCell,
   polylineLength,
   dashPolyline,
-  segmentWidth,
-  taperRuns,
+  tailRibbon,
+  tailWidth,
+  TAPER_CELLS,
   type Pt,
 } from '../geometry'
 import type { BoardVariant, SnakeView } from '../types'
+import { HeadTrail } from './headTrail'
 import { SNAKE, type SnakePalette } from './palette'
 
 /** Геометрия головы в локальных координатах, ось X — вперёд (VISUAL_2026.md «Змея»). */
@@ -46,7 +49,7 @@ export function snakeMetrics(cell: number, variant: BoardVariant): SnakeMetrics 
 
 /**
  * Слои тела снизу вверх: 2 штриха свечения, контур, тело, чешуйчатые полосы, кольца, блик.
- * factor — толщина от W (с сужением хвоста), extra — добавка в px спецификации;
+ * factor — толщина от W (у хвоста — от tailWidth), extra — добавка в px спецификации;
  * dash — пунктир [on, off] в px спецификации; fromCell1 — слой начинается с клетки 1.
  */
 interface LayerSpec {
@@ -79,41 +82,50 @@ function tracePath(g: Graphics, points: readonly Pt[]): void {
   for (let i = 1; i < points.length; i++) g.lineTo(points[i].x, points[i].y)
 }
 
+const layerStyle = (spec: LayerSpec, pal: SnakePalette) => ({ color: pal[spec.color] as number, alpha: spec.alpha })
+
+/** Толщина слоя, px: taper — сужение хвоста в этом месте (1 — полное тело). */
+const layerWidth = (spec: LayerSpec, m: SnakeMetrics, taper = 1) => taper * spec.factor * m.width + spec.extra * m.px
+
 /**
- * Кусок тела points во все слои. startIndex — номер первого отрезка куска в теле (для
- * сужения хвоста), dashPhase — длина тела от клетки 1 до начала куска (пунктир не сдвигается).
+ * Кусок тела полной толщины во все слои. dashPhase — длина тела от клетки 1 до начала куска
+ * (пунктир не сдвигается).
  */
-function drawBody(
-  specs: readonly LayerSpec[],
-  layers: readonly Graphics[],
-  points: readonly Pt[],
-  startIndex: number,
-  dashPhase: number,
-  m: SnakeMetrics,
-  pal: SnakePalette
-): void {
+function drawBody(specs: readonly LayerSpec[], layers: readonly Graphics[], points: readonly Pt[], dashPhase: number, m: SnakeMetrics, pal: SnakePalette): void {
   if (points.length < 2) return
   specs.forEach((spec, li) => {
     const g = layers[li]
-    let pts = points
-    let first = startIndex
-    // Слои «от клетки 1» пропускают первый отрезок тела.
-    if (spec.fromCell1 && startIndex === 0) {
-      pts = points.slice(1)
-      first = 1
-      if (pts.length < 2) return
+    if (spec.dash) {
+      const dashes = dashPolyline(points, spec.dash[0] * m.px, spec.dash[1] * m.px, dashPhase)
+      if (dashes.length === 0) return
+      for (const d of dashes) tracePath(g, d)
+    } else tracePath(g, points)
+    g.stroke({ ...layerStyle(spec, pal), width: layerWidth(spec, m), cap: spec.cap, join: 'round' })
+  })
+}
+
+/**
+ * Хвост — первые TAPER_CELLS отрезков тела, толщина растёт плавно (tailWidth). Сплошные слои —
+ * ленты; у пунктира толщина своя у каждого штриха, рисунок продолжается в теле без сдвига.
+ * next — куда тело идёт после этих точек.
+ */
+function drawTail(specs: readonly LayerSpec[], layers: readonly Graphics[], points: readonly Pt[], next: Pt | undefined, m: SnakeMetrics, pal: SnakePalette): void {
+  specs.forEach((spec, li) => {
+    const g = layers[li]
+    const start = spec.fromCell1 ? 1 : 0
+    const pts = points.slice(start)
+    if (pts.length < 2) return
+    if (!spec.dash) {
+      for (const strip of tailRibbon(pts, m.cell, (at) => layerWidth(spec, m, tailWidth(at)), start, next)) g.poly(strip)
+      g.fill(layerStyle(spec, pal))
+      return
     }
-    const style = { color: pal[spec.color] as number, alpha: spec.alpha, cap: spec.cap, join: 'round' as const }
-    for (const run of taperRuns(pts, 1, first)) {
-      const width = run.width * spec.factor * m.width + spec.extra * m.px
-      if (spec.dash) {
-        const runPhase = dashPhase + polylineLength(pts.slice(0, pts.indexOf(run.points[0]) + 1))
-        const dashes = dashPolyline(run.points, spec.dash[0] * m.px, spec.dash[1] * m.px, runPhase)
-        if (dashes.length === 0) continue
-        for (const d of dashes) tracePath(g, d)
-      } else tracePath(g, run.points)
-      g.stroke({ ...style, width })
-    }
+    const [on, off] = [spec.dash[0] * m.px, spec.dash[1] * m.px]
+    dashPolyline(pts, on, off).forEach((dash, k) => {
+      const at = start + (k * (on + off) + on / 2) / m.cell
+      tracePath(g, dash)
+      g.stroke({ ...layerStyle(spec, pal), width: layerWidth(spec, m, tailWidth(at)), cap: spec.cap, join: 'round' })
+    })
   })
 }
 
@@ -175,11 +187,21 @@ class SegmentLayer {
     sprite.setSize(to - from, width)
   }
 
-  /** Отрезок из (x, y) под углом angle длины length; dash — [on, off, phase] или сплошной. */
-  draw(x: number, y: number, angle: number, length: number, width: number, dash?: [number, number, number]): void {
+  /**
+   * Отрезок из (x, y) под углом angle длины length; dash — [on, off, phase] или сплошной.
+   * width — толщина в px на этом расстоянии от начала; slice > 0 — отрезок в сужении хвоста,
+   * он делится на куски такой длины (ступени меньше полпикселя не видны).
+   */
+  draw(x: number, y: number, angle: number, length: number, width: (at: number) => number, slice: number, dash?: [number, number, number]): void {
     let used = 0
-    if (!dash) this.piece(used++, x, y, angle, 0, length, width)
-    else for (const [from, to] of dashIntervals(length, dash[0], dash[1], dash[2])) this.piece(used++, x, y, angle, from, to, width)
+    if (dash) {
+      for (const [from, to] of dashIntervals(length, dash[0], dash[1], dash[2])) this.piece(used++, x, y, angle, from, to, width((from + to) / 2))
+    } else if (slice > 0) {
+      for (let from = 0; from < length; from += slice) {
+        const to = Math.min(length, from + slice)
+        this.piece(used++, x, y, angle, from, to, width((from + to) / 2))
+      }
+    } else this.piece(used++, x, y, angle, 0, length, width(0))
     for (let i = used; i < this.sprites.length; i++) this.sprites[i].setSize(0, 0)
   }
 
@@ -203,9 +225,15 @@ const DANGER_PERIOD_MS = 400
  */
 export class SnakeSprite {
   readonly container = new Container()
+  /** Шлейф и искры из-под головы — в слое под всеми змеями. */
+  readonly trail: HeadTrail
+  /** LITE: без шлейфа. */
+  lite = false
   /** Всё тело без головы: для смерти и затемнения. */
   private readonly body = new Container()
   private readonly specs: LayerSpec[]
+  /** Сужающийся хвост: меняется только на первых ходах после выхода из дома. */
+  private readonly tails: Graphics[]
   private readonly fixed: Graphics[]
   private readonly moving: SegmentLayer[]
   private readonly neck = new Container()
@@ -217,6 +245,7 @@ export class SnakeSprite {
   private readonly tonguePhase: number
   private base: Pt[] = []
   private baseKey = ''
+  private tailKey = ''
   /** Длина тела от клетки 1 до конца неподвижной части — фаза пунктира для последнего участка. */
   private baseDashLength = 0
   private view: SnakeView | null = null
@@ -236,14 +265,16 @@ export class SnakeSprite {
     private readonly reducedMotion: boolean
   ) {
     this.pal = SNAKE[id]
+    this.trail = new HeadTrail(this.pal.glow)
     this.tonguePhase = id === 'P1' ? 0 : TONGUE_PERIOD_MS / 2
     // Reduced motion: вместо пульсации — статичная красная обводка тела (уже, чем свечение).
     this.specs = LAYERS.map((spec, i) => (i === DANGER_LAYER && reducedMotion ? { ...spec, extra: 6 } : spec))
     // Слои чередуются: неподвижная часть слоя, затем её продолжение — так последний участок
     // не перекрывает кольца и блик соседнего отрезка.
+    this.tails = this.specs.map(() => new Graphics())
     this.fixed = this.specs.map(() => new Graphics())
     this.moving = this.specs.map((spec) => new SegmentLayer(this.pal[spec.color] as number, spec.alpha))
-    this.specs.forEach((_, i) => this.body.addChild(this.fixed[i], this.moving[i].container))
+    this.specs.forEach((_, i) => this.body.addChild(this.tails[i], this.fixed[i], this.moving[i].container))
     this.neckLayers = this.specs.map(() => new Graphics())
     this.neck.addChild(...this.neckLayers)
     this.body.addChild(this.neck)
@@ -264,8 +295,9 @@ export class SnakeSprite {
     this.head.scale.set(m.headScale)
     // Шея в своих координатах: от 0.6 клетки позади до головы, ось X — вперёд.
     for (const g of this.neckLayers) g.clear()
-    drawBody(this.specs, this.neckLayers, [{ x: -0.6 * m.cell, y: 0 }, { x: 0, y: 0 }], 2, 0, m, this.pal)
+    drawBody(this.specs, this.neckLayers, [{ x: -0.6 * m.cell, y: 0 }, { x: 0, y: 0 }], 0, m, this.pal)
     this.baseKey = ''
+    this.tailKey = ''
     if (this.view) this.update(this.view, this.danger)
   }
 
@@ -290,9 +322,18 @@ export class SnakeSprite {
     if (key === this.baseKey) return
     this.baseKey = key
     this.base = bodyBase(view.trail, view.head, this.m.cell)
-    for (const g of this.fixed) g.clear()
-    drawBody(this.specs, this.fixed, this.base, 0, 0, this.m, this.pal)
     this.baseDashLength = this.base.length > 1 ? polylineLength(this.base.slice(1)) : 0
+    const tail = this.base.slice(0, TAPER_CELLS + 1)
+    // Хвост стоит на месте: перерисовывается, только пока растёт сам. Дальше — тело.
+    const next = this.base.length > TAPER_CELLS + 1 ? undefined : cellCenter(view.head, this.m.cell)
+    const tailKey = `${this.m.cell}|${[...tail, ...(next ? [next] : [])].map((p) => `${p.x},${p.y}`).join(' ')}`
+    if (tailKey !== this.tailKey) {
+      this.tailKey = tailKey
+      for (const g of this.tails) g.clear()
+      drawTail(this.specs, this.tails, tail, next, this.m, this.pal)
+    }
+    for (const g of this.fixed) g.clear()
+    drawBody(this.specs, this.fixed, this.base.slice(TAPER_CELLS), (TAPER_CELLS - 1) * this.m.cell, this.m, this.pal)
   }
 
   /**
@@ -338,6 +379,7 @@ export class SnakeSprite {
 
   private applyDanger(now: number): void {
     const a = !this.danger || this.diedAt > 0 ? 0 : this.reducedMotion ? 1 : 0.425 + 0.175 * Math.sin((now / DANGER_PERIOD_MS) * Math.PI * 2)
+    this.tails[DANGER_LAYER].alpha = a
     this.fixed[DANGER_LAYER].alpha = a
     this.moving[DANGER_LAYER].container.alpha = a
     this.neckLayers[DANGER_LAYER].alpha = a
@@ -361,6 +403,7 @@ export class SnakeSprite {
     this.head.rotation = this.angle
     this.tongue.alpha = !dead && !this.reducedMotion && (now + this.tonguePhase) % TONGUE_PERIOD_MS < TONGUE_SHOWN_MS ? 1 : 0
     this.applyDanger(now)
+    this.trail.frame(end, this.angle, !dead && !this.lite && !this.reducedMotion, now)
     if (dead) this.dying(now - this.diedAt)
   }
 
@@ -387,15 +430,17 @@ export class SnakeSprite {
     this.specs.forEach((spec, i) => {
       // Слои «от клетки 1» не рисуются на первом отрезке тела.
       if (spec.fromCell1 && index === 0) return this.moving[i].hide()
-      const width = segmentWidth(index, 1) * spec.factor * this.m.width + spec.extra * this.m.px
+      const taper = index < TAPER_CELLS
+      const width = (at: number) => layerWidth(spec, this.m, taper ? tailWidth(index + at / this.m.cell) : 1)
       const dash: [number, number, number] | undefined = spec.dash
         ? [spec.dash[0] * this.m.px, spec.dash[1] * this.m.px, this.baseDashLength]
         : undefined
-      this.moving[i].draw(last.x, last.y, angle, length, width, dash)
+      this.moving[i].draw(last.x, last.y, angle, length, width, taper ? this.m.cell / 8 : 0, dash)
     })
   }
 
   destroy(): void {
+    this.trail.destroy()
     this.container.destroy({ children: true })
   }
 }
