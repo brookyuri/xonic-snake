@@ -40,7 +40,7 @@ const SALUTE: readonly (readonly [x: number, y: number, delay: number, color: nu
 ]
 const SALUTE_SPARKS = 18
 const SALUTE_MS = 560
-/** «+N»: всплывает и гаснет за 800 мс. */
+/** «+N»: всплывает и гаснет за 800 мс — CSS-анимация .fx-plus (index.css), на кадре работы нет. */
 const PLUS_MS = 800
 const PLUS_RISE = 28
 
@@ -100,7 +100,7 @@ class LightPool {
   private readonly items: Light[] = []
   private next = 0
   /** Есть что гасить: иначе кадр не обходит пул. */
-  private busy = false
+  busy = false
 
   constructor() {
     for (let i = 0; i < LIGHT_POOL; i++) {
@@ -190,7 +190,7 @@ export class Effects {
   private shakeStart = 0
   private shakePower = 0
   private seed = 1
-  /** DOM-слой для «+N» (поверх canvas); анимация — по времени кадра, как у остальных эффектов. */
+  /** DOM-слой для «+N» (поверх canvas). */
   private labels: HTMLElement | null = null
   private plusLabels: { el: HTMLElement; start: number }[] = []
 
@@ -432,6 +432,10 @@ export class Effects {
     this.saluteLights.frame(now)
     if (this.particlesBusy) this.frameParticles(now)
     this.framePlus(now)
+    // Спящий слой прозрачен целиком: такую группу Pixi не рисует вовсе (и не пересобирает
+    // сцену, как от visible). Иначе сотни прозрачных спрайтов рисовались бы каждый кадр.
+    this.under.alpha = this.wave.length > 0 || this.lightsUnder.busy ? 1 : 0
+    this.over.alpha = this.particlesBusy || this.lightsOver.busy || this.saluteLights.busy ? 1 : 0
   }
 
   private frameParticles(now: number): void {
@@ -454,15 +458,9 @@ export class Effects {
   private framePlus(now: number): void {
     for (let i = this.plusLabels.length - 1; i >= 0; i--) {
       const { el, start } = this.plusLabels[i]
-      const t = (now - start) / PLUS_MS
-      if (t >= 1) {
-        el.remove()
-        this.plusLabels.splice(i, 1)
-        continue
-      }
-      const ease = 1 - (1 - t) * (1 - t)
-      el.style.opacity = String(1 - t * t)
-      el.style.transform = `translate(-50%, calc(-100% - ${Math.round(PLUS_RISE * ease)}px))`
+      if (now - start < PLUS_MS) continue
+      el.remove()
+      this.plusLabels.splice(i, 1)
     }
   }
 

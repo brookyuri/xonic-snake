@@ -79,6 +79,24 @@ describe('Effects: LITE', () => {
     expect(groups.map((g) => g.structureDidChange)).toEqual([true, true])
   })
 
+  it('sleeping layers are fully transparent, so Pixi skips them, and come back with an effect', () => {
+    const fx = new Effects(false)
+    fx.setCell(20, 1, 225)
+    const shown = (at: number) => {
+      fx.frame(at)
+      return [fx.under.alpha, fx.over.alpha]
+    }
+    expect(shown(1000)).toEqual([0, 0])
+    fx.capture(cells, cells[0], 'P1', 1000)
+    expect(shown(1050)).toEqual([1, 1])
+    expect(shown(3000)).toEqual([0, 0])
+    fx.shockwave(cells[0], 0xffffff, 3000)
+    expect(shown(3050)).toEqual([0, 1])
+    expect(shown(3500)).toEqual([0, 0])
+    fx.salute(300, 4000)
+    expect(shown(4010)).toEqual([0, 1])
+  })
+
   it('a death has half the particles', () => {
     const points = Array.from({ length: 40 }, (_, i) => ({ x: i * 10, y: 0 }))
     const play = (fx: InstanceType<typeof Effects>) => fx.scatter(points, [0xffffff], 1000)

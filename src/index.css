@@ -119,4 +119,18 @@ button:focus-visible {
   color: var(--c26-gold);
   text-shadow: 0 0 8px rgba(255, 210, 63, 0.7);
   font-variant-numeric: tabular-nums;
+  /* Всплывает быстро и тормозит (1 − (1 − t)²), гаснет к концу (1 − t²). Длительность — PLUS_MS. */
+  animation:
+    fx-plus-rise 800ms cubic-bezier(0.3333, 0.6667, 0.6667, 1) forwards,
+    fx-plus-fade 800ms cubic-bezier(0.3333, 0, 0.6667, 0.3333) forwards;
+}
+@keyframes fx-plus-rise {
+  to {
+    transform: translate(-50%, calc(-100% - 28px));
+  }
+}
+@keyframes fx-plus-fade {
+  to {
+    opacity: 0;
+  }
 }
