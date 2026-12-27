@@ -20,6 +20,9 @@ export class LandLayer {
   private readonly stamp = new Container()
   private readonly eraseLayer = new Container()
   private readonly quarterLayer = new Container()
+  /** Сколько спрайтов слоя видно: волна захвата рисует землю много раз, пул не обходим целиком. */
+  private erasedShown = 0
+  private quartersShown = 0
   private state = new LandState(0)
   private next = new Uint8Array(0)
   private cols = 0
@@ -91,8 +94,10 @@ export class LandLayer {
       landFills(kinds, cols, rows, x, y).forEach((owner, corner) => owner > 0 && put(owner, CORNER.FILL, corner))
       if (kinds[i] > 0) landCorners(kinds, cols, rows, x, y).forEach((kind, corner) => put(kinds[i], kind, corner))
     }
-    this.trim(this.eraseLayer, erased)
-    this.trim(this.quarterLayer, used)
+    this.trim(this.eraseLayer, erased, this.erasedShown)
+    this.trim(this.quarterLayer, used, this.quartersShown)
+    this.erasedShown = erased
+    this.quartersShown = used
     renderer.render({ container: this.stamp, target: this.target!, clear: false })
   }
 
@@ -109,8 +114,8 @@ export class LandLayer {
   }
 
   /** visible здесь можно: штамп — отдельная сцена, он рисуется только при смене земли. */
-  private trim(layer: Container, used: number): void {
-    for (let i = used; i < layer.children.length; i++) layer.children[i].visible = false
+  private trim(layer: Container, used: number, shown: number): void {
+    for (let i = used; i < shown; i++) layer.children[i].visible = false
   }
 
   private releaseTextures(): void {

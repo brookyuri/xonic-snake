@@ -416,7 +416,11 @@ export class Effects {
 
   /** Следующий уровень начался раньше, чем догорел салют. */
   stopSalute(): void {
-    for (const p of this.particles) if (p.salute) p.ms = 0
+    for (const p of this.particles) {
+      if (!p.salute) continue
+      p.ms = 0
+      p.sprite.alpha = 0
+    }
     this.saluteLights.stop()
   }
 
@@ -441,13 +445,17 @@ export class Effects {
   private frameParticles(now: number): void {
     this.particlesBusy = false
     for (const p of this.particles) {
+      if (p.ms === 0) continue
       const age = p.slow ? slowTime(now - p.start) : now - p.start
-      const t = p.ms > 0 ? age / p.ms : 1
-      if (t < 1) this.particlesBusy = true
-      if (t < 0 || t >= 1) {
-        if (p.sprite.alpha !== 0) p.sprite.alpha = 0
+      const t = age / p.ms
+      if (t >= 1) {
+        p.ms = 0
+        p.sprite.alpha = 0
         continue
       }
+      this.particlesBusy = true
+      // Ещё не вылетела: спрайт прозрачен с запуска (emit).
+      if (t < 0) continue
       const ease = 1 - (1 - t) * (1 - t)
       p.sprite.position.set(p.x + p.dx * ease, p.y + p.dy * ease)
       p.sprite.rotation = p.angle + p.spin * t
