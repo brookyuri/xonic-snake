@@ -175,7 +175,7 @@ export class Pixi2026Renderer implements BoardRenderer {
       snake.setMetrics(m)
       snake.trail.setTextures(this.effects!.glow, this.effects!.spark, cell)
     }
-    this.balls!.setCell(cell, this.res)
+    this.balls!.setCell(cell, this.res, this.effects!.glow)
     this.land.layout(r, this.size, this.cols, this.rows, this.res)
   }
 
@@ -199,7 +199,7 @@ export class Pixi2026Renderer implements BoardRenderer {
     }
     const balls = new BallSprites(this.reducedMotion)
     balls.lite = this.lite
-    balls.setCell(cell, this.res)
+    balls.setCell(cell, this.res, this.effects!.glow)
     balls.update([{ pos: { x: cx, y: cy }, prev: { x: cx - 1, y: cy - 1 } }])
     balls.frame(0.5, 0)
     // Текстуры эффектов (волна захвата, частицы) и Graphics ударной волны — тоже до игры.
@@ -226,7 +226,7 @@ export class Pixi2026Renderer implements BoardRenderer {
     const now = performance.now()
     this.updateSnakes(s)
     // Новый тик — когда пришли события движка; reduced motion — без интерполяции (settled).
-    this.balls!.update(s.balls, s.ballSpan ?? 1, events.length > 0, (s.settled ?? false) || this.reducedMotion)
+    this.balls!.update(s.balls, s.ballSpan ?? 1, events.length > 0, (s.settled ?? false) || this.reducedMotion, now)
     // Сначала события: захват придерживает свои клетки, пока до них не дойдёт волна.
     this.playEvents(s, events, now)
     this.land.update(this.renderer, s, now)

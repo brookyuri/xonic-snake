@@ -44,3 +44,9 @@ export function ballFraction(motion: BallMotion, alpha: number, span: number, se
   if (settled || same(motion.from, motion.to)) return 1
   return Math.min(1, (motion.tick + alpha) / Math.max(1, span))
 }
+
+/** Шарик отскочил: новый шаг начался там, где кончился прошлый, но в другую сторону. */
+export function bounced(prev: BallMotion | undefined, next: BallMotion): boolean {
+  if (!prev || same(prev.from, prev.to) || same(next.from, next.to) || !same(prev.to, next.from)) return false
+  return prev.to.x - prev.from.x !== next.to.x - next.from.x || prev.to.y - prev.from.y !== next.to.y - next.from.y
+}
