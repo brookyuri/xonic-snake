@@ -16,9 +16,9 @@ describe('Effects: LITE', () => {
   const particles = (lite: boolean, play: (fx: InstanceType<typeof Effects>) => void) => {
     const fx = new Effects(false)
     fx.lite = lite
-    fx.setCell(20, 1, blank(), 15)
+    fx.setCell(20, 1, 225)
     play(fx)
-    fx.frame(1200)
+    fx.frame(1310)
     return { over: fx.over.children.filter((s) => s.alpha > 0).length, wave: fx.under.children.filter((s) => s.alpha > 0).length }
   }
   const cells = Array.from({ length: 12 }, (_, i) => ({ x: i, y: 3 }))
@@ -48,13 +48,10 @@ describe('Effects: смена размера поля', () => {
   ] as const) {
     it(`no sprite keeps a destroyed texture: resize ${when}`, () => {
       const fx = new Effects(false)
-      const first = blank()
-      fx.setCell(20, 1, first, 15)
+      fx.setCell(20, 1, 225)
       fx.capture([{ x: 1, y: 1 }, { x: 2, y: 1 }, { x: 9, y: 9 }], { x: 1, y: 1 }, 'P1', 1000)
       fx.frame(at)
-      // Как в Pixi2026Renderer.layout(): старый фон уничтожен, затем новый размер.
-      first.destroy(true)
-      fx.setCell(10, 1, blank(), 15)
+      fx.setCell(10, 1, 225)
       fx.frame(at + 16)
       const sprites = [...fx.under.children, ...fx.over.children] as Sprite[]
       expect(sprites.length).toBeGreaterThan(0)

@@ -1,4 +1,4 @@
-import { Container, Graphics, Rectangle, Sprite, Texture } from 'pixi.js'
+import { Container, Graphics, Sprite, Texture } from 'pixi.js'
 import type { PlayerId, Pos } from '../../engine/types'
 import { cellCenter, waveDelays, type Pt } from '../geometry'
 import { flashTexture, particleTextures } from './textures'
@@ -12,6 +12,8 @@ import { flashTexture, particleTextures } from './textures'
 
 /** Волна захвата: вся за ≤ 300 мс, затем каждая клетка 400 мс гаснет до обычной земли. */
 export const WAVE_MS = 300
+/** Волна идёт ступенями: земля под ней перерисовывается не чаще, чем раз в столько мс. */
+const WAVE_STEP_MS = 25
 export const WAVE_FADE_MS = 400
 const PARTICLE_MS = 600
 export const PARTICLE_POOL = 80
@@ -27,8 +29,6 @@ const PARTICLE_COLORS: Record<PlayerId, number[]> = {
 
 interface WaveCell {
   sprite: Sprite
-  cover: Texture
-  flash: Texture
   start: number
 }
 
@@ -65,12 +65,9 @@ export class Effects {
   /** LITE: частиц вдвое меньше; волна и «+N» — те же (они помогают понимать игру). */
   lite = false
   private cell = 0
-  private cols = 0
   private px = 1
-  private base: Texture | null = null
   private flash: Record<PlayerId, Texture> | null = null
   private shapes: Texture[] = []
-  private coverCache = new Map<number, Texture>()
   private wave: WaveCell[] = []
   private waveFree: Sprite[] = []
   private particles: Particle[] = []
@@ -88,14 +85,10 @@ export class Effects {
     this.labels = host
   }
 
-  /** Размер клетки сменился: новые текстуры (фон для «ещё не загоревшихся» клеток — base). */
-  setCell(cell: number, res: number, base: Texture, cols: number): void {
+  /** Размер клетки сменился: новые текстуры. cells — клеток на поле. */
+  setCell(cell: number, res: number, cells: number): void {
     this.cell = cell
     this.px = cell / 24
-    this.base = base
-    for (const t of this.coverCache.values()) t.destroy(false)
-    this.coverCache.clear()
-    this.cols = cols
     // Волна прежнего размера обрывается; спрайты пула не должны держать уничтоженные текстуры:
     // прозрачные тоже проходят отрисовку, и каждый кадр после смены размера падал бы.
     for (const w of this.wave) this.waveFree.push(w.sprite)
@@ -109,26 +102,9 @@ export class Effects {
     for (const t of this.shapes) t.destroy(true)
     this.shapes = particleTextures(res)
     for (const p of this.particles) p.sprite.texture = this.shapes[0]
-    // Пул волны — сразу на все клетки поля, подложки — тоже: большой захват не создаёт
-    // сотни спрайтов и текстур в одном кадре (замер: пик 28 мс при 1× на захвате).
-    const rows = Math.round(base.height / cell)
-    while (this.waveFree.length + this.wave.length < cols * rows) {
-      const s = this.newWaveSprite()
-      s.alpha = 0
-      this.waveFree.push(s)
-    }
-    for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) this.cover({ x, y })
-  }
-
-  /** Кусок фона поля под клеткой: пока волна не дошла, клетка выглядит пустой. */
-  private cover(p: Pos): Texture {
-    const key = p.y * this.cols + p.x
-    let t = this.coverCache.get(key)
-    if (!t) {
-      t = new Texture({ source: this.base!.source, frame: new Rectangle(p.x * this.cell, p.y * this.cell, this.cell, this.cell) })
-      this.coverCache.set(key, t)
-    }
-    return t
+    // Пул волны — сразу на все клетки поля: большой захват не создаёт сотни спрайтов в одном
+    // кадре (замер: пик 28 мс при 1× на захвате).
+    while (this.waveFree.length < cells) this.waveFree.push(this.newWaveSprite())
   }
 
   /** Для прогрева рендерера: по спрайту с каждой текстурой эффектов (загрузка в GPU до игры). */
@@ -137,16 +113,19 @@ export class Effects {
     return [this.flash.P1, this.flash.P2, ...this.shapes].map((t) => new Sprite(t))
   }
 
-  /** Захват: волна от точки замыкания, частицы, «+N». */
-  capture(cells: readonly Pos[], origin: Pos, owner: PlayerId, now: number): void {
-    if (this.reducedMotion || cells.length === 0 || !this.flash) return
-    const delays = waveDelays(cells, origin, WAVE_MS)
+  /**
+   * Захват: волна от точки замыкания, частицы, «+N». Возвращает, когда волна доходит до
+   * каждой клетки (reduced motion — сразу): до этого земля под ней не меняется.
+   */
+  capture(cells: readonly Pos[], origin: Pos, owner: PlayerId, now: number): number[] {
+    if (this.reducedMotion || cells.length === 0 || !this.flash) return cells.map(() => now)
+    const starts = waveDelays(cells, origin, WAVE_MS).map((d) => now + Math.round(d / WAVE_STEP_MS) * WAVE_STEP_MS)
     cells.forEach((c, i) => {
       const sprite = this.waveFree.pop() ?? this.newWaveSprite()
       sprite.position.set(c.x * this.cell, c.y * this.cell)
-      sprite.alpha = 1
-      sprite.texture = this.cover(c)
-      this.wave.push({ sprite, cover: this.cover(c), flash: this.flash![owner], start: now + delays[i] })
+      sprite.alpha = 0
+      sprite.texture = this.flash![owner]
+      this.wave.push({ sprite, start: starts[i] })
     })
     const o = cellCenter(origin, this.cell)
     const full = 12 + Math.min(8, Math.floor(cells.length / 4))
@@ -159,10 +138,12 @@ export class Effects {
       this.emit(o, Math.cos(angle) * dist, Math.sin(angle) * dist, PARTICLE_COLORS[owner][i % 5], (3 + rand() * 5) * this.px, i % 3 === 0 ? 1 : 0, rand, now, PARTICLE_MS)
     }
     this.plus(o, cells.length, now)
+    return starts
   }
 
   private newWaveSprite(): Sprite {
-    const s = new Sprite()
+    const s = new Sprite(Texture.EMPTY)
+    s.alpha = 0
     this.under.addChild(s)
     return s
   }
@@ -232,7 +213,6 @@ export class Effects {
           active++
           continue
         }
-        if (w.sprite.texture !== w.flash) w.sprite.texture = w.flash
         if (t >= WAVE_FADE_MS) {
           w.sprite.alpha = 0
           continue
@@ -288,7 +268,6 @@ export class Effects {
 
   destroy(): void {
     for (const { el } of this.plusLabels) el.remove()
-    for (const t of this.coverCache.values()) t.destroy(false)
     if (this.flash) for (const t of Object.values(this.flash)) t.destroy(true)
     for (const t of this.shapes) t.destroy(true)
     this.under.destroy({ children: true })

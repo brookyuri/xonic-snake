@@ -1,24 +1,13 @@
 import { CanvasRenderer, Container, Graphics, isWebGLSupported, RenderTexture, Sprite, Texture, WebGLRenderer, type Renderer } from 'pixi.js'
-import type { Owner, PlayerId } from '../../engine/types'
+import type { PlayerId } from '../../engine/types'
 import type { BoardRenderer, BoardVariant, EffectsLevel, MountOptions, RenderEvent, RenderSnapshot } from '../types'
-import { LAND } from './palette'
 import { BallSprites } from './balls'
 import { Effects } from './effects'
+import { LandLayer } from './land'
 import { DEATH_FLASH_MS, SnakeSprite, snakeMetrics } from './snake'
-import { boardTexture, landTexture, liveTextureCount, tracked } from './textures'
+import { boardTexture, liveTextureCount, tracked } from './textures'
 
 export type PixiPreference = 'webgl' | 'canvas'
-
-/** Вид клетки земли: 0 — пусто, 1 — игрок, 2 — AI, 3 — рамка Solo (стартовая земля). */
-type LandKind = 0 | 1 | 2 | 3
-const LAND_STYLES = [null, LAND.P1, LAND.P2, LAND.FRAME] as const
-
-function landKind(territory: Owner, x: number, y: number, s: RenderSnapshot): LandKind {
-  if (territory === 'P2') return 2
-  if (territory !== 'P1') return 0
-  const edge = x === 0 || y === 0 || x === s.cols - 1 || y === s.rows - 1
-  return s.variant === 'solo' && edge ? 3 : 1
-}
 
 /** Чёткость поля: не выше 2 (FULL) и 1.5 (LITE) пикселей на CSS px. */
 const MAX_RES = 2
@@ -44,7 +33,7 @@ const HIT_RED = 0xff3355
 
 /**
  * Тема 2026 (VISUAL_2026.md раздел 3): поле на PixiJS. Фон с сеткой — один спрайт; земля —
- * RenderTexture, в которой на тике перерисовываются только изменившиеся клетки.
+ * RenderTexture, в которой перерисовываются только изменившиеся клетки и их соседи (LandLayer).
  */
 export class Pixi2026Renderer implements BoardRenderer {
   /** Смонтированные и ещё не уничтоженные рендереры (?perf: утечки при рестартах). */
@@ -63,15 +52,8 @@ export class Pixi2026Renderer implements BoardRenderer {
   private renderer: Renderer | null = null
   private readonly stage = new Container()
   private readonly baseSprite = new Sprite()
-  private readonly landSprite = new Sprite()
-  private land: RenderTexture | null = null
-  /** Штамп для земли: сначала стираем клетки, потом кладём панели. */
-  private readonly stamp = new Container()
-  private readonly eraseLayer = new Container()
-  private readonly panelLayer = new Container()
+  private readonly land = new LandLayer()
   private baseTexture: Texture | null = null
-  private landTextures: (Texture | null)[] = []
-  private kinds = new Uint8Array(0)
   private readonly snakeLayer = new Container()
   private readonly ballLayer = new Container()
   private readonly snakes = new Map<PlayerId, SnakeSprite>()
@@ -95,9 +77,8 @@ export class Pixi2026Renderer implements BoardRenderer {
   private snapshot: RenderSnapshot | null = null
 
   constructor(private readonly preference: PixiPreference[] = ['webgl', 'canvas']) {
-    this.stamp.addChild(this.eraseLayer, this.panelLayer)
     // Шарики поверх змей: в одной клетке они бывают только в момент удара — шарик должен быть виден.
-    this.stage.addChild(this.baseSprite, this.landSprite, this.snakeLayer, this.ballLayer, this.hitGlow, this.hit)
+    this.stage.addChild(this.baseSprite, this.land.sprite, this.snakeLayer, this.ballLayer, this.hitGlow, this.hit)
   }
 
   get rendererName(): string {
@@ -115,7 +96,7 @@ export class Pixi2026Renderer implements BoardRenderer {
     this.applyLevel(opts.effects)
     this.effects.mountLabels(el)
     // Волна захвата — над землёй, под змеями; частицы и ударные волны — поверх всего.
-    this.stage.addChildAt(this.effects.under, this.stage.getChildIndex(this.landSprite) + 1)
+    this.stage.addChildAt(this.effects.under, this.stage.getChildIndex(this.land.sprite) + 1)
     this.stage.addChild(this.effects.over)
     const renderer = createPixiRenderer(this.preference)
     await renderer.init({
@@ -182,20 +163,12 @@ export class Pixi2026Renderer implements BoardRenderer {
     this.baseTexture?.destroy(true)
     this.baseTexture = boardTexture(this.size, this.cols, this.rows, this.res)
     this.baseSprite.texture = this.baseTexture
-    for (const t of this.landTextures) t?.destroy(true)
-    const radius = s.variant === 'solo' ? 2 : 3
-    this.landTextures = LAND_STYLES.map((style) => (style ? landTexture(cell, radius, style, this.res) : null))
 
     const m = snakeMetrics(cell, s.variant)
     for (const snake of this.snakes.values()) snake.setMetrics(m)
     this.balls!.setCell(cell, this.res)
-    this.effects!.setCell(cell, this.res, this.baseTexture, this.cols)
-
-    this.land?.destroy(true)
-    this.land = tracked(RenderTexture.create({ width: this.size, height: this.size, resolution: this.res }))
-    r.render({ container: new Container(), target: this.land, clear: true })
-    this.landSprite.texture = this.land
-    this.kinds = new Uint8Array(this.cols * this.rows)
+    this.effects!.setCell(cell, this.res, this.cols * this.rows)
+    this.land.layout(r, this.size, this.cols, this.rows, this.res)
   }
 
   /**
@@ -242,11 +215,13 @@ export class Pixi2026Renderer implements BoardRenderer {
     if (s.variant !== this.variant || s.cols !== this.cols || s.rows !== this.rows || first) this.layout(s)
     if (first) this.warmUp(s)
     this.snapshot = s
-    this.drawLand(s)
+    const now = performance.now()
     this.updateSnakes(s)
     // Новый тик — когда пришли события движка; reduced motion — без интерполяции (settled).
     this.balls!.update(s.balls, s.ballSpan ?? 1, events.length > 0, (s.settled ?? false) || this.reducedMotion)
-    this.playEvents(s, events)
+    // Сначала события: захват придерживает свои клетки, пока до них не дойдёт волна.
+    this.playEvents(s, events, now)
+    this.land.update(this.renderer, s, now)
     this.updateHit(s)
   }
 
@@ -255,13 +230,12 @@ export class Pixi2026Renderer implements BoardRenderer {
    * CAPTURED — волна, частицы, «+N»; DIED / LIFE_LOST — смерть змеи; удар шариком —
    * ударная волна вместо рамки клетки.
    */
-  private playEvents(s: RenderSnapshot, events: readonly RenderEvent[]): void {
-    const now = performance.now()
+  private playEvents(s: RenderSnapshot, events: readonly RenderEvent[], now: number): void {
     for (const e of events) {
       if (e.type === 'CAPTURED') {
         const owner: PlayerId = 'player' in e ? e.player : 'P1'
         const snake = s.snakes.find((v) => v.id === owner)
-        this.effects!.capture(e.cells, snake?.head ?? e.cells[0], owner, now)
+        this.land.hold(e.cells, this.effects!.capture(e.cells, snake?.head ?? e.cells[0], owner, now))
       } else if (e.type === 'DIED' || e.type === 'LIFE_LOST') {
         const snake = this.snakes.get(e.type === 'DIED' ? e.player : 'P1')
         if (snake) this.effects!.scatter(snake.die(now), snake.deathColors, now + DEATH_FLASH_MS)
@@ -292,50 +266,6 @@ export class Pixi2026Renderer implements BoardRenderer {
       snake.destroy()
       this.snakes.delete(id)
     }
-  }
-
-  /** Земля: стереть и перерисовать только клетки, у которых сменился вид. */
-  private drawLand(s: RenderSnapshot): void {
-    const cell = this.size / this.cols
-    let erased = 0
-    let panels = 0
-    for (let y = 0; y < s.rows; y++) {
-      const row = s.board[y]
-      for (let x = 0; x < s.cols; x++) {
-        const i = y * s.cols + x
-        const kind = landKind(row[x].territory, x, y, s)
-        if (kind === this.kinds[i]) continue
-        this.kinds[i] = kind
-        const erase = this.pooled(this.eraseLayer, erased++, Texture.WHITE)
-        erase.blendMode = 'erase'
-        erase.position.set(x * cell, y * cell)
-        erase.setSize(cell, cell)
-        if (kind !== 0) {
-          const panel = this.pooled(this.panelLayer, panels++, this.landTextures[kind]!)
-          panel.position.set(x * cell, y * cell)
-        }
-      }
-    }
-    if (erased === 0) return
-    this.trim(this.eraseLayer, erased)
-    this.trim(this.panelLayer, panels)
-    this.renderer!.render({ container: this.stamp, target: this.land!, clear: false })
-  }
-
-  /** Спрайт из пула слоя (создаётся при нехватке). */
-  private pooled(layer: Container, index: number, texture: Texture): Sprite {
-    let sprite = layer.children[index] as Sprite | undefined
-    if (!sprite) {
-      sprite = new Sprite()
-      layer.addChild(sprite)
-    }
-    sprite.texture = texture
-    sprite.visible = true
-    return sprite
-  }
-
-  private trim(layer: Container, used: number): void {
-    for (let i = used; i < layer.children.length; i++) layer.children[i].visible = false
   }
 
   /** Клетка удара / столкновения: рамка мигает 3 раза, затем остаётся (reduced motion — сразу). */
@@ -382,6 +312,7 @@ export class Pixi2026Renderer implements BoardRenderer {
     for (const snake of this.snakes.values()) snake.frame(a, now)
     this.balls!.frame(a, now)
     this.effects!.frame(now)
+    this.land.frame(this.renderer, now)
     if (this.hitStartedAt > 0) {
       const t = now - this.hitStartedAt
       // alpha, а не visible: смена visible пересобирает список отрисовки сцены.
@@ -425,8 +356,7 @@ export class Pixi2026Renderer implements BoardRenderer {
     Pixi2026Renderer.live.delete(this)
     this.contextLost = null
     ;(this.renderer?.canvas as HTMLCanvasElement | undefined)?.removeEventListener('webglcontextlost', this.handleContextLost)
-    this.land?.destroy(true)
-    for (const t of this.landTextures) t?.destroy(true)
+    this.land.destroy()
     this.baseTexture?.destroy(true)
     this.snakes.clear()
     this.balls?.destroy()
@@ -434,7 +364,6 @@ export class Pixi2026Renderer implements BoardRenderer {
     this.effects?.destroy()
     this.effects = null
     this.stage.destroy({ children: true })
-    this.stamp.destroy({ children: true })
     this.renderer?.destroy({ removeView: true })
     this.renderer = null
     this.snapshot = null

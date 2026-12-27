@@ -11,19 +11,17 @@ export const C = {
   white: 0xffffff,
 }
 
-/** Стеклянная панель земли: заливка 135° от from к to, обводка, внутреннее свечение. */
+/** Земля: общая заливка, яркий контур по внешней границе и свечение от него внутрь (один штрих). */
 export interface LandStyle {
-  from: string
-  to: string
+  fill: string
   stroke: string
+  grid: string
   glow: string
 }
 
-export const LAND: Record<'P1' | 'P2' | 'FRAME', LandStyle> = {
-  P1: { from: 'rgba(34,229,255,0.40)', to: 'rgba(34,120,255,0.16)', stroke: 'rgba(120,240,255,0.55)', glow: 'rgba(34,229,255,0.30)' },
-  P2: { from: 'rgba(255,51,85,0.38)', to: 'rgba(160,20,70,0.16)', stroke: 'rgba(255,130,155,0.55)', glow: 'rgba(255,51,85,0.28)' },
-  // Рамка Solo (стартовая земля): как земля игрока, но слабее.
-  FRAME: { from: 'rgba(34,229,255,0.30)', to: 'rgba(34,120,255,0.12)', stroke: 'rgba(120,240,255,0.45)', glow: 'rgba(34,229,255,0.22)' },
+export const LAND: Record<'P1' | 'P2', LandStyle> = {
+  P1: { fill: 'rgba(30,130,255,0.22)', stroke: 'rgba(130,242,255,0.95)', grid: 'rgba(120,200,255,0.13)', glow: 'rgba(34,229,255,0.045)' },
+  P2: { fill: 'rgba(230,30,80,0.22)', stroke: 'rgba(255,120,146,0.95)', grid: 'rgba(255,140,170,0.13)', glow: 'rgba(255,51,85,0.05)' },
 }
 
 /** Змея игрока (синяя) и AI (красная). */
