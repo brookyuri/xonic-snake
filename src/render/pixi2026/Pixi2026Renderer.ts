@@ -43,7 +43,8 @@ export class Pixi2026Renderer implements BoardRenderer {
     let glTextures = 0
     for (const r of Pixi2026Renderer.live) {
       const system = (r.renderer as unknown as { texture?: { managedTextures?: unknown[] } } | null)?.texture
-      glTextures += system?.managedTextures?.length ?? 0
+      // Pixi оставляет в списке пустые места уничтоженных текстур (до своей уборки).
+      glTextures += system?.managedTextures?.filter(Boolean).length ?? 0
     }
     return { renderers: Pixi2026Renderer.live.size, textures: liveTextureCount(), glTextures }
   }
