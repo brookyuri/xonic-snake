@@ -54,15 +54,6 @@ export function boardTexture(size: number, cols: number, rows: number, res: numb
   })
 }
 
-function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
-  ctx.moveTo(x + r, y)
-  ctx.arcTo(x + w, y, x + w, y + h, r)
-  ctx.arcTo(x + w, y + h, x, y + h, r)
-  ctx.arcTo(x, y + h, x, y, r)
-  ctx.arcTo(x, y, x + w, y, r)
-  ctx.closePath()
-}
-
 /** Земля в долях клетки: отступ контура от края, скругление наружу и внутрь. */
 const LAND_INSET = 0.06
 const LAND_ROUND = 0.34
@@ -224,21 +215,56 @@ export function ballGlowTexture(cell: number, res: number): Texture {
   })
 }
 
-/** Яркая панель волны захвата (VISUAL_2026.md «Эффекты»); для AI — в красных тонах. */
-export function flashTexture(cell: number, owner: 'P1' | 'P2', res: number): Texture {
-  return canvasTexture(cell, cell, res, (ctx) => {
-    const x = 1
-    const w = cell - 2
-    const g = ctx.createLinearGradient(x, x, x + w, x + w)
-    g.addColorStop(0, owner === 'P1' ? 'rgba(200,252,255,0.85)' : 'rgba(255,214,222,0.85)')
-    g.addColorStop(1, owner === 'P1' ? 'rgba(34,229,255,0.45)' : 'rgba(255,51,85,0.45)')
-    ctx.beginPath()
-    roundRect(ctx, x, x, w, w, 3)
+/** Мягкое пятно света, белое (цвет — tint). Общее для вспышек и свечения. */
+export function glowTexture(res: number): Texture {
+  const size = 64
+  return canvasTexture(size, size, res, (ctx) => {
+    const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2)
+    for (const [at, a] of [
+      [0, 1],
+      [0.2, 0.7],
+      [0.5, 0.24],
+      [0.8, 0.05],
+      [1, 0],
+    ]) g.addColorStop(at, `rgba(255,255,255,${a})`)
     ctx.fillStyle = g
+    ctx.fillRect(0, 0, size, size)
+  })
+}
+
+/** Искра: вытянутый огонёк, ярче к голове (правый конец). */
+export function sparkTexture(res: number): Texture {
+  return canvasTexture(32, 8, res, (ctx) => {
+    const g = ctx.createLinearGradient(0, 0, 32, 0)
+    g.addColorStop(0, 'rgba(255,255,255,0)')
+    g.addColorStop(0.75, 'rgba(255,255,255,0.9)')
+    g.addColorStop(1, 'rgba(255,255,255,1)')
+    ctx.fillStyle = g
+    ctx.beginPath()
+    ctx.moveTo(0, 4)
+    ctx.quadraticCurveTo(24, 0, 29, 1)
+    ctx.arc(29, 4, 3, -Math.PI / 2, Math.PI / 2)
+    ctx.quadraticCurveTo(24, 8, 0, 4)
     ctx.fill()
-    ctx.strokeStyle = owner === 'P1' ? 'rgba(220,255,255,0.9)' : 'rgba(255,225,232,0.9)'
-    ctx.lineWidth = 1
-    ctx.stroke()
+  })
+}
+
+/** Кольцо света: яркая линия у края и мягкое свечение внутрь. */
+export function ringTexture(res: number): Texture {
+  const size = 256
+  return canvasTexture(size, size, res, (ctx) => {
+    const c = size / 2
+    const g = ctx.createRadialGradient(c, c, 0, c, c, c)
+    for (const [at, a] of [
+      [0.6, 0],
+      [0.84, 0.22],
+      [0.91, 0.55],
+      [0.94, 1],
+      [0.965, 0.6],
+      [1, 0],
+    ]) g.addColorStop(at, `rgba(255,255,255,${a})`)
+    ctx.fillStyle = g
+    ctx.fillRect(0, 0, size, size)
   })
 }
 

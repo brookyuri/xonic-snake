@@ -52,6 +52,8 @@ export class Pixi2026Renderer implements BoardRenderer {
   private renderer: Renderer | null = null
   private readonly stage = new Container()
   private readonly baseSprite = new Sprite()
+  /** Всё, что поверх фона: от большого захвата чуть трясётся, фон и рамка поля стоят. */
+  private readonly content = new Container()
   private readonly land = new LandLayer()
   private baseTexture: Texture | null = null
   private readonly snakeLayer = new Container()
@@ -78,7 +80,8 @@ export class Pixi2026Renderer implements BoardRenderer {
 
   constructor(private readonly preference: PixiPreference[] = ['webgl', 'canvas']) {
     // Шарики поверх змей: в одной клетке они бывают только в момент удара — шарик должен быть виден.
-    this.stage.addChild(this.baseSprite, this.land.sprite, this.snakeLayer, this.ballLayer, this.hitGlow, this.hit)
+    this.content.addChild(this.land.sprite, this.snakeLayer, this.ballLayer, this.hitGlow, this.hit)
+    this.stage.addChild(this.baseSprite, this.content)
   }
 
   get rendererName(): string {
@@ -96,8 +99,8 @@ export class Pixi2026Renderer implements BoardRenderer {
     this.applyLevel(opts.effects)
     this.effects.mountLabels(el)
     // Волна захвата — над землёй, под змеями; частицы и ударные волны — поверх всего.
-    this.stage.addChildAt(this.effects.under, this.stage.getChildIndex(this.land.sprite) + 1)
-    this.stage.addChild(this.effects.over)
+    this.content.addChildAt(this.effects.under, this.content.getChildIndex(this.land.sprite) + 1)
+    this.content.addChild(this.effects.over)
     const renderer = createPixiRenderer(this.preference)
     await renderer.init({
       width: this.size,
@@ -313,6 +316,10 @@ export class Pixi2026Renderer implements BoardRenderer {
     this.balls!.frame(a, now)
     this.effects!.frame(now)
     this.land.frame(this.renderer, now)
+    const shake = this.effects!.shake(now, this.size)
+    const inset = (this.size * (1 - shake.scale)) / 2
+    this.content.position.set(shake.x + inset, shake.y + inset)
+    this.content.scale.set(shake.scale)
     if (this.hitStartedAt > 0) {
       const t = now - this.hitStartedAt
       // alpha, а не visible: смена visible пересобирает список отрисовки сцены.
