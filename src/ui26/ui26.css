@@ -337,6 +337,11 @@
   background: rgba(5, 8, 20, 0.72);
 }
 
+/* LEVEL CLEAR: надпись — на своей плотной панели, а вокруг неё на поле виден салют. */
+.t26-scrim-clear {
+  background: rgba(5, 8, 20, 0.3);
+}
+
 /* Лёгкое «дыхание» героя-змеи в меню; reduced motion — статично. */
 @media (prefers-reduced-motion: reduce) {
   .t26-breathe {

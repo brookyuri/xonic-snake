@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { capturePower, captureSparks, plusSize, SHAKE_MS, shakeAmplitude, shakeAt } from '../fxMath'
+import { capturePower, captureSparks, plusSize, SHAKE_MS, shakeAmplitude, shakeAt, SLOW_MS, slowTime } from '../fxMath'
 
 describe('capture strength', () => {
   it('5, 20 and 60 cells differ clearly', () => {
@@ -22,6 +22,18 @@ describe('capture strength', () => {
     expect(sizes[2]).toBeGreaterThan(sizes[1] + 3)
     expect(sizes[3]).toBeGreaterThan(sizes[2] + 5)
     expect(sizes[4]).toBe(sizes[3])
+  })
+})
+
+describe('slowTime: замедление частиц удара', () => {
+  it('particles start slowly for 300–400 ms, then fly at normal speed without a jump', () => {
+    expect(SLOW_MS).toBeGreaterThanOrEqual(300)
+    expect(SLOW_MS).toBeLessThanOrEqual(400)
+    expect(slowTime(0)).toBe(0)
+    expect(slowTime(-50)).toBe(-50)
+    expect(slowTime(200)).toBeLessThan(100)
+    expect(slowTime(SLOW_MS + 1) - slowTime(SLOW_MS - 1)).toBeLessThan(2)
+    expect(slowTime(SLOW_MS + 300) - slowTime(SLOW_MS + 200)).toBeCloseTo(100)
   })
 })
 

@@ -30,6 +30,7 @@ function createPixiRenderer(preference: PixiPreference[]): Renderer {
 const HIT_PULSES = 3
 const HIT_PULSE_MS = 320
 const HIT_RED = 0xff3355
+const BALL_COLOR = 0xff3df0
 
 /**
  * Тема 2026 (VISUAL_2026.md раздел 3): поле на PixiJS. Фон с сеткой — один спрайт; земля —
@@ -69,6 +70,8 @@ export class Pixi2026Renderer implements BoardRenderer {
   private effects: Effects | null = null
   /** Последняя потеря жизни — удар шариком: вместо рамки клетки — ударная волна. */
   private ballHit = false
+  /** Доска пройденного уровня: пока она на экране, идёт салют. */
+  private clearedBoard: RenderSnapshot['board'] | null = null
 
   private lite = false
   private res = 1
@@ -202,10 +205,9 @@ export class Pixi2026Renderer implements BoardRenderer {
     balls.setCell(cell, this.res, this.effects!.glow)
     balls.update([{ pos: { x: cx, y: cy }, prev: { x: cx - 1, y: cy - 1 } }])
     balls.frame(0.5, 0)
-    // Текстуры эффектов (волна захвата, частицы) и Graphics ударной волны — тоже до игры.
+    // Текстуры эффектов (волна захвата, частицы, кольцо) — тоже до игры.
     const fx = this.effects!.warmSprites()
-    const ring = new Graphics().circle(cell, cell, cell).stroke({ width: 2, color: 0xff3df0, alpha: 0.5 })
-    warm.addChild(...fx, ring)
+    warm.addChild(...fx)
     warm.addChild(balls.container, this.stage)
     const target = tracked(RenderTexture.create({ width: this.size, height: this.size, resolution: this.res }))
     r.render({ container: warm, target, clear: true })
@@ -235,10 +237,14 @@ export class Pixi2026Renderer implements BoardRenderer {
 
   /**
    * Эффекты — только по событиям движка этого тика (VISUAL_2026.md «Эффекты»):
-   * CAPTURED — волна, частицы, «+N»; DIED / LIFE_LOST — смерть змеи; удар шариком —
-   * ударная волна вместо рамки клетки.
+   * CAPTURED — волна, частицы, «+N»; DIED / LIFE_LOST — смерть змеи и взрыв; удар шариком —
+   * ударная волна вместо рамки клетки; LEVEL_COMPLETE — салют.
    */
   private playEvents(s: RenderSnapshot, events: readonly RenderEvent[], now: number): void {
+    if (this.clearedBoard && s.board !== this.clearedBoard) {
+      this.clearedBoard = null
+      this.effects!.stopSalute()
+    }
     for (const e of events) {
       if (e.type === 'CAPTURED') {
         const owner: PlayerId = 'player' in e ? e.player : 'P1'
@@ -249,8 +255,12 @@ export class Pixi2026Renderer implements BoardRenderer {
         if (snake) this.effects!.scatter(snake.die(now), snake.deathColors, now + DEATH_FLASH_MS)
         if (e.type === 'LIFE_LOST') {
           this.ballHit = e.reason === 'BALL_HIT'
-          if (this.ballHit) this.effects!.shockwave(e.at, now)
+          if (this.ballHit) this.effects!.shockwave(e.at, BALL_COLOR, now)
         }
+        if (snake) this.effects!.explode(e.at, snake.deathColors, now)
+      } else if (e.type === 'LEVEL_COMPLETE') {
+        this.effects!.salute(this.size, now)
+        this.clearedBoard = s.board
       }
     }
   }

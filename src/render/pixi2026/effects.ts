@@ -1,6 +1,6 @@
-import { Container, Graphics, Sprite, Texture } from 'pixi.js'
+import { Container, Sprite, Texture } from 'pixi.js'
 import type { PlayerId, Pos } from '../../engine/types'
-import { capturePower, captureSparks, plusSize, shakeAmplitude, shakeAt, type Shake } from '../fxMath'
+import { capturePower, captureSparks, plusSize, shakeAmplitude, shakeAt, slowTime, type Shake } from '../fxMath'
 import { cellCenter, waveDelays, type Pt } from '../geometry'
 import { glowTexture, particleTextures, ringTexture, sparkTexture } from './textures'
 
@@ -17,12 +17,26 @@ export const WAVE_MS = 300
 const WAVE_STEP_MS = 25
 export const WAVE_FADE_MS = 400
 const PARTICLE_MS = 600
-export const PARTICLE_POOL = 160
+export const PARTICLE_POOL = 220
 /** Частиц на одну смерть, не больше. */
 const SCATTER_MAX = 80
 /** Вспышек и колец одновременно (в каждом слое). */
 const LIGHT_POOL = 16
 const SHOCK_MS = 400
+/** Радиус яркой линии кольца в долях половины текстуры (ringTexture). */
+const RING_EDGE = 0.94
+/** Частицы удара живут столько (плюс замедление): всё кончается до экрана конца. */
+const BLAST_MS = 440
+const BLAST_SPARKS = 30
+/** Салют LEVEL CLEAR: место (доли поля, в стороне от надписи), задержка, цвет. */
+const SALUTE: readonly (readonly [x: number, y: number, delay: number, color: number])[] = [
+  [0.24, 0.15, 150, 0x22e5ff],
+  [0.76, 0.17, 420, 0xff3df0],
+  [0.26, 0.85, 690, 0xffd23f],
+  [0.75, 0.83, 940, 0x8ff4ff],
+]
+const SALUTE_SPARKS = 18
+const SALUTE_MS = 560
 /** «+N»: всплывает и гаснет за 800 мс. */
 const PLUS_MS = 800
 const PLUS_RISE = 28
@@ -49,6 +63,9 @@ interface Particle {
   angle: number
   spin: number
   ms: number
+  /** Частица удара: сначала летит замедленно. */
+  slow: boolean
+  salute: boolean
 }
 
 /** Вспышка или кольцо: растёт от r0 до r1 и гаснет. */
@@ -118,6 +135,10 @@ class LightPool {
     }
   }
 
+  stop(): void {
+    for (const l of this.items) l.ms = 0
+  }
+
   /** Текстуры сейчас уничтожат: погасить всё. */
   reset(): void {
     for (const l of this.items) {
@@ -147,12 +168,13 @@ export class Effects {
   private ring: Texture = Texture.EMPTY
   private readonly waveLayer = new Container()
   private readonly lightsUnder = new LightPool()
+  private readonly lightsOver = new LightPool()
+  private readonly saluteLights = new LightPool()
   private readonly particleLayer = new Container()
   private wave: WaveCell[] = []
   private waveFree: Sprite[] = []
   private readonly particles: Particle[] = []
   private nextParticle = 0
-  private shocks: { g: Graphics; at: Pt; start: number }[] = []
   private shakeStart = 0
   private shakePower = 0
   private seed = 1
@@ -162,13 +184,13 @@ export class Effects {
 
   constructor(private readonly reducedMotion: boolean) {
     this.under.addChild(this.waveLayer, this.lightsUnder.container)
-    this.over.addChild(this.particleLayer)
+    this.over.addChild(this.lightsOver.container, this.saluteLights.container, this.particleLayer)
     for (let i = 0; i < PARTICLE_POOL; i++) {
       const sprite = new Sprite(Texture.EMPTY)
       sprite.anchor.set(0.5)
       sprite.alpha = 0
       this.particleLayer.addChild(sprite)
-      this.particles.push({ sprite, start: 0, x: 0, y: 0, dx: 0, dy: 0, angle: 0, spin: 0, ms: 0 })
+      this.particles.push({ sprite, start: 0, x: 0, y: 0, dx: 0, dy: 0, angle: 0, spin: 0, ms: 0, slow: false, salute: false })
     }
   }
 
@@ -190,7 +212,7 @@ export class Effects {
       p.sprite.alpha = 0
       p.sprite.texture = Texture.EMPTY
     }
-    this.lightsUnder.reset()
+    for (const pool of [this.lightsUnder, this.lightsOver, this.saluteLights]) pool.reset()
     this.destroyTextures()
     this.shapes = particleTextures(res)
     this.glow = glowTexture(res)
@@ -273,12 +295,12 @@ export class Effects {
   }
 
   /** Искра: вытянута по направлению полёта. */
-  private streak(o: Pt, angle: number, dist: number, scale: number, color: number, now: number, ms: number): void {
-    this.emit(this.spark, o, angle, dist, 16 * scale * this.px, 4 * scale * this.px, color, 0, now, ms)
+  private streak(o: Pt, angle: number, dist: number, scale: number, color: number, now: number, ms: number): Particle {
+    return this.emit(this.spark, o, angle, dist, 16 * scale * this.px, 4 * scale * this.px, color, 0, now, ms)
   }
 
   /** Одна частица из кольцевого пула (PARTICLE_POOL): самая старая переиспользуется. */
-  private emit(texture: Texture, o: Pt, angle: number, dist: number, w: number, h: number, color: number, spin: number, now: number, ms: number): void {
+  private emit(texture: Texture, o: Pt, angle: number, dist: number, w: number, h: number, color: number, spin: number, now: number, ms: number): Particle {
     const p = this.particles[this.nextParticle]
     this.nextParticle = (this.nextParticle + 1) % PARTICLE_POOL
     p.sprite.texture = texture
@@ -293,6 +315,8 @@ export class Effects {
     p.angle = spin === 0 ? angle : 0
     p.spin = spin
     p.ms = ms
+    p.slow = p.salute = false
+    return p
   }
 
   /** «+N» цвета gold над точкой захвата: всплывает и гаснет за 800 мс (DOM). */
@@ -324,16 +348,52 @@ export class Effects {
       const angle = rand() * Math.PI * 2
       const dist = (10 + rand() * 25) * this.px
       const size = (3 + rand() * 4) * this.px
-      this.emit(this.shapes[i % 2], points[i], angle, dist, size, size, colors[i % colors.length], (rand() - 0.5) * 6, now + rand() * 120, 600)
+      this.emit(this.shapes[i % 2], points[i], angle, dist, size, size, colors[i % colors.length], (rand() - 0.5) * 6, now + rand() * 120, this.lite ? 600 : BLAST_MS).slow = !this.lite
     }
   }
 
-  /** Удар шариком: расширяющееся кольцо magenta 0 → 2.5 клетки за 400 мс. */
-  shockwave(at: Pos, now: number): void {
+  /** Ударная волна: два кольца 0 → 2.5 клетки за 400 мс (готовая текстура). */
+  shockwave(at: Pos, color: number, now: number): void {
     if (this.reducedMotion) return
-    const g = new Graphics()
-    this.over.addChild(g)
-    this.shocks.push({ g, at: cellCenter(at, this.cell), start: now })
+    const o = cellCenter(at, this.cell)
+    const r = (2.5 * this.cell) / RING_EDGE
+    this.lightsOver.add(this.ring, o, 0, r, SHOCK_MS, 1, color, now)
+    this.lightsOver.add(this.ring, o, 0, r * 0.7, SHOCK_MS, 0.6, 0xffffff, now)
+  }
+
+  /** Взрыв в точке удара (FULL): вспышка, большое медленное кольцо и искры во все стороны. */
+  explode(at: Pos, colors: readonly number[], now: number): void {
+    if (this.reducedMotion || this.lite) return
+    const rand = rng(this.seed++)
+    const o = cellCenter(at, this.cell)
+    this.lightsOver.add(this.glow, o, this.cell, 3 * this.cell, 320, 0.9, colors[0], now)
+    this.lightsOver.add(this.ring, o, 0, 4.2 * this.cell, 700, 0.5, colors[0], now + 60)
+    for (let i = 0; i < BLAST_SPARKS; i++) {
+      const angle = ((i + rand()) / BLAST_SPARKS) * Math.PI * 2
+      this.streak(o, angle, (1 + rand() * 3) * this.cell, 0.8 + rand() * 0.8, colors[i % colors.length], now, BLAST_MS).slow = true
+    }
+  }
+
+  /** LEVEL CLEAR (FULL): 4 вспышки вокруг надписи. size — сторона поля. */
+  salute(size: number, now: number): void {
+    if (this.reducedMotion || this.lite) return
+    const rand = rng(this.seed++)
+    for (const [x, y, delay, color] of SALUTE) {
+      const o = { x: x * size, y: y * size }
+      const start = now + delay
+      this.saluteLights.add(this.glow, o, 0.5 * this.cell, 2.6 * this.cell, 380, 0.9, color, start)
+      for (let i = 0; i < SALUTE_SPARKS; i++) {
+        const angle = ((i + rand() * 0.6) / SALUTE_SPARKS) * Math.PI * 2
+        const dist = (i % 2 === 0 ? 3.2 : 2) * (0.85 + rand() * 0.3) * this.cell
+        this.streak(o, angle, dist, 1.1, i % 3 === 0 ? 0xffffff : color, start, SALUTE_MS).salute = true
+      }
+    }
+  }
+
+  /** Следующий уровень начался раньше, чем догорел салют. */
+  stopSalute(): void {
+    for (const p of this.particles) if (p.salute) p.ms = 0
+    this.saluteLights.stop()
   }
 
   /** Сдвиг содержимого поля от большого захвата (фон и рамка стоят). */
@@ -344,8 +404,11 @@ export class Effects {
   frame(now: number): void {
     this.frameWave(now)
     this.lightsUnder.frame(now)
+    this.lightsOver.frame(now)
+    this.saluteLights.frame(now)
     for (const p of this.particles) {
-      const t = p.ms > 0 ? (now - p.start) / p.ms : 1
+      const age = p.slow ? slowTime(now - p.start) : now - p.start
+      const t = p.ms > 0 ? age / p.ms : 1
       if (t < 0 || t >= 1) {
         if (p.sprite.alpha !== 0) p.sprite.alpha = 0
         continue
@@ -366,21 +429,6 @@ export class Effects {
       const ease = 1 - (1 - t) * (1 - t)
       el.style.opacity = String(1 - t * t)
       el.style.transform = `translate(-50%, calc(-100% - ${Math.round(PLUS_RISE * ease)}px))`
-    }
-    for (let i = this.shocks.length - 1; i >= 0; i--) {
-      const s = this.shocks[i]
-      const t = (now - s.start) / SHOCK_MS
-      if (t >= 1) {
-        s.g.destroy()
-        this.shocks.splice(i, 1)
-        continue
-      }
-      const ease = 1 - (1 - t) ** 3
-      s.g.clear()
-      s.g.circle(s.at.x, s.at.y, Math.max(0.5, 2.5 * this.cell * ease))
-      s.g.stroke({ width: 3 * this.px * (1 - t) + 1, color: 0xff3df0, alpha: 1 - t })
-      s.g.circle(s.at.x, s.at.y, Math.max(0.5, 2.5 * this.cell * ease * 0.7))
-      s.g.stroke({ width: 1.5 * this.px, color: 0xff8cf6, alpha: (1 - t) * 0.6 })
     }
   }
 
@@ -405,8 +453,9 @@ export class Effects {
   /** Для проверок: сколько частиц, клеток волны и вспышек видно. */
   sparksAlive = (): number => this.particleLayer.children.filter(isLit).length
   waveAlive = (): number => this.waveLayer.children.filter(isLit).length
-  lightsAlive = (): number => this.lightsUnder.container.children.filter(isLit).length
-  sprites = (): Container[] => [this.waveLayer, this.particleLayer, this.lightsUnder.container].flatMap((c) => c.children)
+  lightsUnderAndOver = (): Container[] => [this.lightsUnder, this.lightsOver, this.saluteLights].flatMap((p) => p.container.children)
+  lightsAlive = (): number => this.lightsUnderAndOver().filter(isLit).length
+  sprites = (): Container[] => [...this.waveLayer.children, ...this.particleLayer.children, ...this.lightsUnderAndOver()]
 
   private destroyTextures(): void {
     for (const t of [...this.shapes, this.glow, this.spark, this.ring]) if (t !== Texture.EMPTY) t.destroy(true)

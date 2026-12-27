@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { Texture, TextureSource, type Sprite } from 'pixi.js'
+import { Graphics, Texture, TextureSource, type Sprite } from 'pixi.js'
 
 // Настоящие текстуры рисуются на canvas, которого в node нет; здесь важно только их время жизни.
 const blank = () => new Texture({ source: new TextureSource({ width: 300, height: 300 }) })
@@ -63,6 +63,65 @@ describe('Effects: LITE', () => {
     const play = (fx: InstanceType<typeof Effects>) => fx.scatter(points, [0xffffff], 1000)
     expect(particles(false, play).over).toBe(40)
     expect(particles(true, play).over).toBe(20)
+  })
+})
+
+describe('Effects: удар и новый уровень', () => {
+  const make = (lite = false, reduced = false) => {
+    const fx = new Effects(reduced)
+    fx.lite = lite
+    fx.setCell(20, 1, 400)
+    return fx
+  }
+  const at = { x: 5, y: 5 }
+
+  it('the shockwave is a ready texture on both levels, no Graphics', () => {
+    for (const lite of [false, true]) {
+      const fx = make(lite)
+      fx.shockwave(at, 0xff3df0, 1000)
+      fx.frame(1100)
+      expect(fx.lightsAlive()).toBe(2)
+      expect(fx.over.children.some((c) => c instanceof Graphics)).toBe(false)
+      fx.frame(1500)
+      expect(fx.lightsAlive()).toBe(0)
+    }
+  })
+
+  it('an explosion adds sparks on FULL only and ends before the end screen (960 ms)', () => {
+    const lite = make(true)
+    lite.explode(at, [0xffffff], 1000)
+    lite.frame(1100)
+    expect(lite.sparksAlive()).toBe(0)
+    const fx = make()
+    fx.explode(at, [0xffffff], 1000)
+    fx.scatter(Array.from({ length: 40 }, (_, i) => ({ x: i * 10, y: 0 })), [0xffffff], 1120)
+    fx.frame(1300)
+    expect(fx.sparksAlive()).toBeGreaterThan(60)
+    fx.frame(1960)
+    expect(fx.sparksAlive()).toBe(0)
+  })
+
+  it('level clear: 4 bursts away from the text, FULL only, gone when the next level starts', () => {
+    const fx = make()
+    fx.salute(400, 1000)
+    let seen = 0
+    for (let t = 1000; t < 2500; t += 16) {
+      fx.frame(t)
+      seen = Math.max(seen, fx.sparksAlive())
+      // Надпись — в середине поля: вспышки начинаются выше и ниже неё.
+      for (const l of fx.lightsUnderAndOver()) if (l.alpha > 0) expect(Math.abs(l.y - 200)).toBeGreaterThan(80)
+    }
+    expect(seen).toBeGreaterThan(10)
+    fx.salute(400, 5000)
+    fx.frame(5400)
+    fx.stopSalute()
+    fx.frame(5700)
+    expect(fx.sparksAlive() + fx.lightsAlive()).toBe(0)
+    for (const quiet of [make(true), make(false, true)]) {
+      quiet.salute(400, 1000)
+      quiet.frame(1400)
+      expect(quiet.sparksAlive() + quiet.lightsAlive()).toBe(0)
+    }
   })
 })
 

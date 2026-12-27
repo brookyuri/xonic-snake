@@ -19,7 +19,7 @@ export function Countdown2026({ value }: { value: number }) {
 
 export function LevelClear2026({ level, bonus, onSkip }: { level: number; bonus: number; onSkip: () => void }) {
   return (
-    <button type="button" data-testid="level-clear" onClick={onSkip} className="t26-scrim absolute inset-0 z-[2] flex items-center justify-center font-[inherit]">
+    <button type="button" data-testid="level-clear" onClick={onSkip} className="t26-scrim-clear absolute inset-0 z-[2] flex items-center justify-center font-[inherit]">
       <div className="t26-glow-cyan">
         <div className="cut flex flex-col items-center gap-2 px-7 py-5" style={{ ['--cut' as string]: '12px', ['--edge' as string]: 'linear-gradient(135deg, var(--c26-cyan), var(--c26-violet))' }}>
           <span className="whitespace-nowrap text-[clamp(20px,6.6vw,26px)] font-bold tracking-[0.14em] text-white">LEVEL {level} CLEAR</span>

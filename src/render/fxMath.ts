@@ -31,3 +31,10 @@ export function shakeAt(t: number, amplitude: number, size: number): Shake {
   const reach = amplitude * (1 - t / SHAKE_MS) ** 2
   return { x: reach * Math.sin(t * 0.13), y: reach * Math.cos(t * 0.17), scale: 1 + (2 * reach) / size }
 }
+
+/** Удар: частицы первые SLOW_MS летят замедленно. Замедляются только они — не игра и не паузы. */
+export const SLOW_MS = 350
+const SLOW_RATE = 0.3
+
+/** Сколько времени прошло для частицы через t мс после вылета. */
+export const slowTime = (t: number): number => (t <= 0 ? t : t < SLOW_MS ? t * SLOW_RATE : t - SLOW_MS * (1 - SLOW_RATE))
