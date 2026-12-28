@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/brookyuri/xonic-snake/actions/workflows/ci.yml/badge.svg)](https://github.com/brookyuri/xonic-snake/actions/workflows/ci.yml)
 
-<a href="https://territory-snake.vercel.app"><img src="docs/media/gameplay.gif" width="300" alt="Gameplay: in Duel the snake leaves home and closes two loops (capture wave, particles) next to the AI; then Solo with three orbs"></a>
+<a href="https://territory-snake.vercel.app"><img src="docs/media/gameplay.gif" width="300" alt="Gameplay: in Duel the snake closes two loops next to the AI, each with a wave of light and sparks; then a capture in Solo with three orbs and their comet tails"></a>
 
 **[▶ Play](https://territory-snake.vercel.app)** — https://territory-snake.vercel.app (best on a phone)
 
@@ -13,12 +13,12 @@ A real-time territory game for the mobile browser, with two modes:
 
 In both modes the snake moves on its own; you only steer.
 
-The look is neon sci-fi: a PixiJS board where land is one glowing area with a bright border, snakes as continuous tapered bodies with turning heads, glowing orbs and smooth movement between cells; capture waves of light that grow with the capture, sparks, comet tails, danger glow, explosions and a level-clear salute; chamfered panels, a round pad and Audiowide / Chakra Petch type.
+The look is neon sci-fi: a PixiJS board where land is one glowing area with a bright border, snakes as continuous tapered bodies with turning heads and a glow behind them, glowing orbs and smooth movement between cells; capture waves of light that grow with the capture, sparks, comet tails, danger glow, explosions and a level-clear salute; chamfered panels, a round pad and Audiowide / Chakra Petch type.
 
 Settings → Effects picks the level:
 
 - **FULL** (default) — everything above, up to 2 device pixels per CSS pixel.
-- **LITE** — for slower phones: at most 1.5 device pixels per CSS pixel, fewer particles, no orb halos, comet tails, stars or board shake.
+- **LITE** — for slower phones: at most 1.5 device pixels per CSS pixel, fewer particles, no orb halos, comet tails, head glow, stars, explosions, salute or board shake. The land, the capture wave and the hit rings stay.
 
 If ticks run late, the game drops to LITE by itself for the session, with an UNDO. Reduced motion turns effects off and makes the board move cell by cell.
 
@@ -52,9 +52,9 @@ npm run bench     # full bot tournament: win rates, P1/P2 balance, move timing (
 
 ## By the numbers
 
-Tests, performance and bundle measured on 2026-12-27, the bot benchmark on 2026-09-29 (`npm test`, `npm run bench`, a production build in headless Chromium on an Intel UHD laptop GPU).
+Tests, performance and bundle measured on 2026-12-28, the bot benchmark on 2026-09-29 (`npm test`, `npm run bench`, a production build in headless Chromium on an Intel UHD laptop GPU).
 
-- **Tests:** 360 unit and scenario tests in 39 files (`npm test`).
+- **Tests:** 425 unit and scenario tests in 45 files (`npm test`).
 - **Stress, Duel:** 2000 seeded random-vs-random games; the state invariants are checked after every round — 0 violations.
 - **Stress, Solo:** 2000 seeded random-snake games (up to 3000 ticks each); invariants checked after every tick — 0 violations.
 - **Bot benchmark** (`npm run bench`, seed 20260926, sides alternate), Normal bot win rate:
@@ -66,8 +66,8 @@ Tests, performance and bundle measured on 2026-12-27, the bot benchmark on 2026-
   | easy | 500 | 75.2% | 24.2% | 0.6% |
 
   Normal bot move time: 0.26 ms mean, 0.85 ms p99 over 105,159 moves.
-- **Performance** (Fast speed, 180 ms per tick, 390×844, 12 s per run, no CPU throttling): 0 late ticks and 0 uneven steps in Duel and Solo, on FULL and LITE. Board frame time on FULL: 0.6 ms average / 1.0 ms p95 in Solo, 0.7 ms / 1.2 ms in Duel, ~60 FPS.
-- **Bundle (gzip):** main JS 74.2 KB; the PixiJS board as one lazy chunk, 124.2 KB; CSS 6.2 KB.
+- **Performance** (Fast speed, 180 ms per tick, 390×844, 12 s per run, no CPU throttling): 0 late ticks and 0 uneven steps in Duel and Solo, on FULL and LITE. Board frame time on FULL: 1.1 ms average / 2.1 ms p95 in Solo, 1.2 ms / 2.2 ms in Duel, ~60 FPS.
+- **Bundle (gzip):** main JS 75.0 KB; the PixiJS board as one lazy chunk, 129.2 KB; CSS 6.3 KB.
 
 ## Architecture
 
@@ -76,7 +76,7 @@ Tests, performance and bundle measured on 2026-12-27, the bot benchmark on 2026-
 - `src/bot/` — computer opponents built only on the public game state: position analysis (distance home, distance to a trail, potential capture), `randomBot`, `safeBot`, `normalBot` (a one-round maximin over a weighted evaluation, weights in `NORMAL_CONFIG`, choices explained by `explainMove`) and `easyBot` on top of it (`EASY_CONFIG`: slower reactions, mistakes, less caution).
 - `src/game/` — the real-time loop without React: a shared tick controller with an injectable clock (countdown, drift-free ticks, pause), the two-press input queue and the wall rule. The Duel match computes bot decisions as generators in small slices between ticks; the Solo match adds short in-game holds (a lost life, a cleared level) before the next countdown.
 - `src/render/` — the board behind one interface, `BoardRenderer` (`mount` / `update` on each tick / `frame(alpha)` on each animation frame / `resize` / `destroy`). Adapters turn a Duel or Solo state into a neutral `RenderSnapshot` (land by cell, trails as ordered cell lists, heads, balls). `Pixi2026Renderer` (PixiJS v8, lazy-loaded chunk, WebGL with a Canvas fallback) draws the board from pure geometry helpers (body polyline, tail taper, arc-length dashes, interpolation).
-- `src/render/pixi2026/` — the board: land cached in a RenderTexture (only changed cells are redrawn), per-snake render groups, sprite pools for particles, effects played only from engine events.
+- `src/render/pixi2026/` — the board: land cached in a RenderTexture (only changed cells and their neighbours are redrawn), separate render groups for each snake and for the effects, sprite pools for particles, effects played only from engine events.
 - `src/ui/` — React + Tailwind screens (menu, how to play, game, pause) that drive the match controller and draw its state and events; no game logic lives here. `src/ui26/` holds the look: menu, HUD, pad, overlays.
 - `src/ui/graphicsGuard.ts` — keeps the board alive: a lost WebGL context is restored within 3 seconds; otherwise, or if the board never starts, the match pauses under a “Graphics stopped” panel, and RESTART GRAPHICS continues it from the same place after a 3-2-1 countdown.
 - The UI turns engine events into readable feedback: head movement, capture waves, a one-line round summary, a trail-danger warning and an explained end screen.
